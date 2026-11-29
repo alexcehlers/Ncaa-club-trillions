@@ -85,16 +85,16 @@
   </div>
 
   <!-- Interactive Game Details Modal -->
-  <div id="gameDetailsModal" onclick="if (event.target === this) closeGameModal()" class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm hidden flex items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-md w-full p-5 shadow-2xl space-y-4 max-h-[90vh] overflow-y-auto no-scrollbar">
-      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+  <div id="gameDetailsModal" role="dialog" aria-modal="true" aria-label="Game Center" onclick="if (event.target === this) closeGameModal()" class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm hidden flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-lg w-full shadow-2xl max-h-[90vh] overflow-y-auto no-scrollbar">
+      <div class="sticky top-0 z-10 bg-slate-900/95 backdrop-blur-sm flex items-center justify-between border-b border-slate-800 px-5 py-3">
         <div class="flex items-center space-x-2">
           <span class="text-base">📊</span>
           <h3 class="font-black text-sm uppercase tracking-wider text-indigo-400">Game Center</h3>
         </div>
-        <button onclick="closeGameModal()" class="text-slate-400 hover:text-white text-lg font-bold bg-slate-800 h-7 w-7 rounded-full flex items-center justify-center active:scale-95 transition">✕</button>
+        <button onclick="closeGameModal()" aria-label="Close Game Center" class="text-slate-400 hover:text-white text-lg font-bold h-11 w-11 -mr-2 rounded-full flex items-center justify-center active:scale-95 transition"><span class="bg-slate-800 h-8 w-8 rounded-full flex items-center justify-center">✕</span></button>
       </div>
-      <div id="gameModalBody" class="space-y-4"></div>
+      <div id="gameModalBody" class="px-5 pb-5 pt-4 space-y-4"></div>
     </div>
   </div>
 
@@ -306,7 +306,13 @@
       fieldTeams: [],
       upsetLog: [],
       weeklyBriefs: [],
-      isFetching: false
+      isFetching: false,
+      gameSummaryCache: {},
+      activeModalEventId: null,
+      activeModalGameState: null,
+      activeModalTab: 'overview',
+      activeHighlightIdx: 0,
+      activePlaysFilter: 'scoring'
     };
 
     function syncBodyScrollLock() {
@@ -1429,11 +1435,433 @@
       }).join('');
     }
 
+    function escapeHtml_(str) {
+      return String(str || '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+
+    function formatClipDuration_(secs) {
+      const n = Math.max(0, Math.round(Number(secs) || 0));
+      const m = Math.floor(n / 60);
+      const s = n % 60;
+      return m + ':' + (s < 10 ? '0' + s : s);
+    }
+
+    function formatQuarter_(q) {
+      const n = Number(q) || 1;
+      if (n <= 4) return 'Q' + n;
+      return n === 5 ? 'OT' : ((n - 4) + 'OT');
+    }
+
+    function pauseModalVideo_() {
+      const vid = document.getElementById('highlightVideoPlayer');
+      if (vid && typeof vid.pause === 'function') {
+        try { vid.pause(); } catch (_) {}
+      }
+    }
+
+    function switchModalTab(tab) {
+      if (appState.activeModalTab === 'highlights' && tab !== 'highlights') {
+        pauseModalVideo_();
+      }
+      appState.activeModalTab = tab;
+      const map = {
+        overview: { btn: 'modalTabBtnOverview', panel: 'modalTabOverview' },
+        highlights: { btn: 'modalTabBtnHighlights', panel: 'modalTabHighlights' },
+        plays: { btn: 'modalTabBtnPlays', panel: 'modalTabPlays' }
+      };
+      Object.keys(map).forEach(k => {
+        const btn = document.getElementById(map[k].btn);
+        const panel = document.getElementById(map[k].panel);
+        const active = (k === tab);
+        if (panel) panel.classList.toggle('hidden', !active);
+        if (btn) {
+          btn.setAttribute('aria-selected', active ? 'true' : 'false');
+          btn.className = active
+            ? 'flex-1 min-h-[44px] px-2 rounded-xl text-xs font-bold bg-indigo-600 text-white shadow-sm flex items-center justify-center space-x-1 transition'
+            : 'flex-1 min-h-[44px] px-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-slate-200 flex items-center justify-center space-x-1 transition';
+        }
+      });
+    }
+
+    function selectHighlightClip(idx) {
+      appState.activeHighlightIdx = idx;
+      renderModalHighlights_();
+      const vid = document.getElementById('highlightVideoPlayer');
+      if (vid) {
+        try {
+          vid.load();
+          vid.play().catch(() => {});
+        } catch (_) {}
+      }
+    }
+
+    function setModalPlaysFilter(filter) {
+      appState.activePlaysFilter = filter;
+      renderModalPlays_();
+    }
+
+    function renderModalTabBadges_() {
+      const key = appState.activeModalEventId;
+      const entry = key ? appState.gameSummaryCache[key] : null;
+      const hBadge = document.getElementById('modalHighlightsCount');
+      const pBadge = document.getElementById('modalPlaysCount');
+      if (!entry || entry.status !== 'ready') {
+        if (hBadge) hBadge.textContent = '';
+        if (pBadge) pBadge.textContent = '';
+        return;
+      }
+      if (hBadge) hBadge.textContent = entry.videos.length ? `(${entry.videos.length})` : '';
+      const playsTotal = entry.scoringPlays.length || entry.keyPlays.length;
+      if (pBadge) pBadge.textContent = playsTotal ? `(${playsTotal})` : '';
+    }
+
+    function renderModalSummaryPanels_() {
+      renderModalTabBadges_();
+      renderModalHighlights_();
+      renderModalPlays_();
+    }
+
+    function renderModalHighlights_() {
+      const container = document.getElementById('modalTabHighlights');
+      if (!container) return;
+      const key = appState.activeModalEventId;
+      const entry = key ? appState.gameSummaryCache[key] : null;
+
+      if (!entry || entry.status === 'loading') {
+        container.innerHTML = `
+          <div class="bg-slate-950/60 border border-slate-800 rounded-2xl p-4 space-y-3 animate-pulse">
+            <div class="aspect-video bg-slate-800/80 rounded-xl"></div>
+            <div class="h-4 bg-slate-800 rounded w-3/4"></div>
+            <div class="h-12 bg-slate-800/60 rounded-xl"></div>
+          </div>
+        `;
+        return;
+      }
+
+      if (entry.status === 'error') {
+        container.innerHTML = `
+          <div class="bg-slate-950/60 border border-slate-800 rounded-2xl p-6 text-center space-y-3">
+            <div class="text-xs text-rose-400 font-semibold">Could not load ESPN video highlights right now.</div>
+            <button onclick="fetchGameSummary_('${escapeHtml_(key)}', '${escapeHtml_(appState.activeModalGameState || 'post')}', true)" class="h-10 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-700 transition active:scale-95">Retry loading highlights</button>
+          </div>
+        `;
+        return;
+      }
+
+      const videos = entry.videos || [];
+      if (!videos.length) {
+        container.innerHTML = `
+          <div class="bg-slate-950/60 border border-slate-800 rounded-2xl p-6 text-center space-y-1.5">
+            <div class="text-xl">🎬</div>
+            <div class="text-xs font-semibold text-slate-300">No ESPN video highlights available for this matchup yet.</div>
+            <div class="text-[11px] text-slate-500">Check Key Plays for scoring and drive highlights.</div>
+          </div>
+        `;
+        return;
+      }
+
+      const idx = Math.min(Math.max(0, appState.activeHighlightIdx || 0), videos.length - 1);
+      const active = videos[idx];
+      const sourcesHtml = [
+        active.mp4 ? `<source src="${escapeHtml_(active.mp4)}" type="video/mp4">` : '',
+        active.hls ? `<source src="${escapeHtml_(active.hls)}" type="application/x-mpegURL">` : ''
+      ].join('');
+
+      const playerBlock = (active.mp4 || active.hls)
+        ? `
+          <div class="aspect-video bg-black rounded-2xl overflow-hidden border border-slate-800 shadow-inner">
+            <video id="highlightVideoPlayer" class="w-full h-full object-contain" controls playsinline preload="metadata" ${active.thumbnail ? `poster="${escapeHtml_(active.thumbnail)}"` : ''}>
+              ${sourcesHtml}
+            </video>
+          </div>
+        `
+        : `
+          <div class="aspect-video bg-slate-950 rounded-2xl border border-slate-800 flex flex-col items-center justify-center p-4 text-center space-y-2">
+            <div class="text-xs text-slate-300 font-semibold">Stream unavailable inline for this clip.</div>
+            ${active.web ? `<a href="${escapeHtml_(active.web)}" target="_blank" rel="noopener noreferrer" class="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-bold">Watch on ESPN ↗</a>` : ''}
+          </div>
+        `;
+
+      const listHtml = videos.map((v, i) => {
+        const isSelected = i === idx;
+        return `
+          <button onclick="selectHighlightClip(${i})" class="w-full min-h-[64px] p-2 rounded-2xl border text-left flex items-center space-x-3 transition active:scale-[0.99] ${isSelected ? 'bg-indigo-950/50 border-indigo-500/70' : 'bg-slate-950/60 border-slate-800 hover:border-slate-700'}">
+            <div class="relative w-24 h-14 rounded-xl overflow-hidden bg-slate-800 shrink-0">
+              ${v.thumbnail ? `<img src="${escapeHtml_(v.thumbnail)}" alt="" class="w-full h-full object-cover" loading="lazy">` : '<div class="w-full h-full flex items-center justify-center text-slate-500 text-xs">▶</div>'}
+              ${v.duration ? `<span class="absolute bottom-1 right-1 bg-slate-950/85 text-white font-mono text-[10px] font-bold px-1.5 py-0.5 rounded">${formatClipDuration_(v.duration)}</span>` : ''}
+            </div>
+            <div class="min-w-0 flex-1 space-y-1">
+              <div class="text-xs font-semibold text-slate-100 leading-snug line-clamp-2">${escapeHtml_(v.headline)}</div>
+              <div class="flex items-center space-x-2 text-[10px] font-bold uppercase tracking-wider">
+                ${isSelected ? '<span class="text-indigo-400">▶ Selected</span>' : '<span class="text-slate-500">Tap to play</span>'}
+              </div>
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      container.innerHTML = `
+        <div class="space-y-3">
+          ${playerBlock}
+          <div class="flex items-start justify-between gap-2 px-0.5">
+            <div class="min-w-0">
+              <div class="text-sm font-bold text-white leading-snug">${escapeHtml_(active.headline)}</div>
+              ${active.duration ? `<div class="text-[11px] font-mono text-slate-400 mt-0.5">${formatClipDuration_(active.duration)}</div>` : ''}
+            </div>
+            ${active.web ? `<a href="${escapeHtml_(active.web)}" target="_blank" rel="noopener noreferrer" class="shrink-0 text-[11px] font-bold text-indigo-400 hover:text-indigo-300 px-2 py-1 rounded-lg bg-slate-950 border border-slate-800">ESPN ↗</a>` : ''}
+          </div>
+          <div class="max-h-72 overflow-y-auto space-y-2 pr-0.5">${listHtml}</div>
+        </div>
+      `;
+    }
+
+    function playCategoryBadge_(p) {
+      if (p.isTurnover || /interception|fumble|safety|blocked|turnover/i.test((p.type || '') + ' ' + (p.text || ''))) {
+        return { label: 'TURNOVER', cls: 'bg-rose-500/20 text-rose-300 border-rose-500/40' };
+      }
+      if (/touchdown|\bTD\b/i.test((p.type || '') + ' ' + (p.text || ''))) {
+        return { label: 'TD', cls: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40' };
+      }
+      if (/field goal|\bFG\b/i.test((p.type || '') + ' ' + (p.text || ''))) {
+        return { label: 'FG', cls: 'bg-amber-500/20 text-amber-300 border-amber-500/40' };
+      }
+      if (p.yards >= 20) {
+        return { label: `+${p.yards} YDS`, cls: 'bg-indigo-500/20 text-indigo-300 border-indigo-500/40' };
+      }
+      return { label: 'PLAY', cls: 'bg-slate-800 text-slate-300 border-slate-700' };
+    }
+
+    function renderModalPlays_() {
+      const container = document.getElementById('modalTabPlays');
+      if (!container) return;
+      const key = appState.activeModalEventId;
+      const entry = key ? appState.gameSummaryCache[key] : null;
+
+      if (!entry || entry.status === 'loading') {
+        container.innerHTML = `
+          <div class="bg-slate-950/60 border border-slate-800 rounded-2xl p-4 space-y-2.5 animate-pulse">
+            <div class="h-9 bg-slate-800 rounded-xl"></div>
+            <div class="h-16 bg-slate-800/70 rounded-xl"></div>
+            <div class="h-16 bg-slate-800/70 rounded-xl"></div>
+          </div>
+        `;
+        return;
+      }
+
+      if (entry.status === 'error') {
+        container.innerHTML = `
+          <div class="bg-slate-950/60 border border-slate-800 rounded-2xl p-6 text-center space-y-3">
+            <div class="text-xs text-rose-400 font-semibold">Could not load play-by-play data right now.</div>
+            <button onclick="fetchGameSummary_('${escapeHtml_(key)}', '${escapeHtml_(appState.activeModalGameState || 'post')}', true)" class="h-10 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-slate-700 transition active:scale-95">Retry loading plays</button>
+          </div>
+        `;
+        return;
+      }
+
+      const scoringList = entry.scoringPlays || [];
+      const bigAndTurnoverList = (entry.keyPlays || []).filter(p => p.isBigPlay || p.isTurnover);
+      const filter = appState.activePlaysFilter === 'big' ? 'big' : 'scoring';
+      const rawList = filter === 'big' ? bigAndTurnoverList : scoringList;
+      const isLive = appState.activeModalGameState === 'in';
+      const ordered = isLive ? rawList.slice().reverse() : rawList;
+
+      const filterBar = `
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center space-x-2">
+            <button onclick="setModalPlaysFilter('scoring')" class="h-9 px-3 rounded-xl text-xs font-bold border transition ${filter === 'scoring' ? 'bg-indigo-600 border-indigo-500 text-white' : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'}">Scoring (${scoringList.length})</button>
+            <button onclick="setModalPlaysFilter('big')" class="h-9 px-3 rounded-xl text-xs font-bold border transition ${filter === 'big' ? 'bg-indigo-600 border-indigo-500 text-white' : 'bg-slate-950 border-slate-800 text-slate-400 hover:text-slate-200'}">Big Plays &amp; TO (${bigAndTurnoverList.length})</button>
+          </div>
+          <span class="text-[10px] font-mono text-slate-500">${isLive ? 'Newest first' : 'Q1 → Q4'}</span>
+        </div>
+      `;
+
+      if (!ordered.length) {
+        container.innerHTML = `
+          <div class="space-y-3">
+            ${filterBar}
+            <div class="bg-slate-950/60 border border-slate-800 rounded-2xl p-6 text-center text-xs text-slate-400">
+              ${filter === 'big' ? 'No 20+ yard plays or turnovers recorded yet.' : 'No scoring plays recorded yet.'}
+            </div>
+          </div>
+        `;
+        return;
+      }
+
+      const listHtml = ordered.map(p => {
+        const badge = playCategoryBadge_(p);
+        const qLabel = formatQuarter_(p.qtr);
+        const clk = p.clock ? ` • ${escapeHtml_(p.clock)}` : '';
+        const hasScore = p.awayScore !== undefined && p.homeScore !== undefined && p.awayScore !== null && p.homeScore !== null;
+        return `
+          <div class="bg-slate-950/70 border border-slate-800/90 rounded-2xl p-3 space-y-2">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <div class="flex items-center space-x-2">
+                <span class="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-slate-300">${qLabel}${clk}</span>
+                ${p.teamLogo ? `<img src="${escapeHtml_(p.teamLogo)}" alt="" class="w-4 h-4 object-contain">` : ''}
+                ${p.teamAbbr ? `<span class="text-[11px] font-extrabold text-white">${escapeHtml_(p.teamAbbr)}</span>` : ''}
+                <span class="text-[10px] font-black px-1.5 py-0.5 rounded border ${badge.cls}">${badge.label}</span>
+              </div>
+              ${hasScore ? `<span class="font-mono text-[11px] font-bold text-slate-300 bg-slate-900 px-2 py-0.5 rounded-lg border border-slate-800">${escapeHtml_(entry.awayAbbr)} ${p.awayScore} – ${escapeHtml_(entry.homeAbbr)} ${p.homeScore}</span>` : ''}
+            </div>
+            <div class="text-xs leading-relaxed text-slate-200">${escapeHtml_(p.text)}</div>
+          </div>
+        `;
+      }).join('');
+
+      container.innerHTML = `
+        <div class="space-y-3">
+          ${filterBar}
+          <div class="max-h-96 overflow-y-auto space-y-2 pr-0.5">${listHtml}</div>
+        </div>
+      `;
+    }
+
+    async function fetchGameSummary_(eventId, gameState, forceRefresh = false) {
+      const key = String(eventId || '').trim();
+      if (!key) return;
+
+      const existing = appState.gameSummaryCache[key];
+      if (!forceRefresh && existing && existing.status === 'ready') {
+        if (gameState === 'post' || (Date.now() - existing.fetchedAt < 30000)) {
+          if (appState.activeModalEventId === key) renderModalSummaryPanels_();
+          return;
+        }
+      }
+
+      appState.gameSummaryCache[key] = { status: 'loading', fetchedAt: Date.now(), videos: [], scoringPlays: [], keyPlays: [], awayAbbr: 'AWAY', homeAbbr: 'HOME' };
+      if (appState.activeModalEventId === key) renderModalSummaryPanels_();
+
+      try {
+        const res = await fetch(`https://site.api.espn.com/apis/site/v2/sports/football/college-football/summary?event=${encodeURIComponent(key)}&_t=${Date.now()}`);
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const summary = await res.json();
+
+        let awayAbbr = 'AWAY', homeAbbr = 'HOME';
+        const teamMap = {};
+        const headerComps = summary && summary.header && summary.header.competitions && summary.header.competitions[0] && summary.header.competitions[0].competitors;
+        if (Array.isArray(headerComps)) {
+          headerComps.forEach(c => {
+            const abbr = (c.team && c.team.abbreviation) || '';
+            const logo = (c.team && c.team.logos && c.team.logos[0] && c.team.logos[0].href) || (c.team && c.team.logo) || '';
+            if (c.team && c.team.id) teamMap[String(c.team.id)] = { abbr, logo };
+            if (c.homeAway === 'away' && abbr) awayAbbr = abbr;
+            if (c.homeAway === 'home' && abbr) homeAbbr = abbr;
+          });
+        }
+        const boxTeams = summary && summary.boxscore && summary.boxscore.teams;
+        if (Array.isArray(boxTeams)) {
+          boxTeams.forEach((t, idx) => {
+            const abbr = (t.team && t.team.abbreviation) || '';
+            const logo = (t.team && t.team.logo) || '';
+            if (t.team && t.team.id && !teamMap[String(t.team.id)]) teamMap[String(t.team.id)] = { abbr, logo };
+            if (idx === 0 && awayAbbr === 'AWAY' && abbr) awayAbbr = abbr;
+            if (idx === 1 && homeAbbr === 'HOME' && abbr) homeAbbr = abbr;
+          });
+        }
+
+        const videos = (Array.isArray(summary.videos) ? summary.videos : [])
+          .map(v => {
+            const src = (v.links && v.links.source) || {};
+            const mp4 = (src.mezzanine && src.mezzanine.href) || (src.HD && src.HD.href) || src.href || '';
+            const hls = (src.HLS && src.HLS.href) || '';
+            const web = (v.links && v.links.web && v.links.web.href) || '';
+            return {
+              headline: v.headline || v.title || 'Game Highlight',
+              duration: Number(v.duration) || 0,
+              thumbnail: v.thumbnail || '',
+              mp4,
+              hls,
+              web
+            };
+          })
+          .filter(v => v.mp4 || v.hls || v.web);
+
+        const scoringPlays = (Array.isArray(summary.scoringPlays) ? summary.scoringPlays : []).map(sp => ({
+          qtr: (sp.period && sp.period.number) || 1,
+          clock: (sp.clock && sp.clock.displayValue) || '',
+          teamAbbr: (sp.team && sp.team.abbreviation) || '',
+          teamLogo: (sp.team && sp.team.logo) || '',
+          text: sp.text || '',
+          type: (sp.type && sp.type.text) || '',
+          awayScore: sp.awayScore,
+          homeScore: sp.homeScore
+        }));
+
+        const allDrives = [
+          ...((summary.drives && Array.isArray(summary.drives.previous)) ? summary.drives.previous : []),
+          ...((summary.drives && summary.drives.current) ? [summary.drives.current] : [])
+        ];
+        const seenPlays = new Set();
+        const keyPlays = [];
+        allDrives.forEach(drv => {
+          const dTeam = drv.team || {};
+          const mapped = dTeam.id ? teamMap[String(dTeam.id)] : null;
+          const teamAbbr = dTeam.abbreviation || (mapped && mapped.abbr) || '';
+          const teamLogo = (dTeam.logos && dTeam.logos[0] && dTeam.logos[0].href) || dTeam.logo || (mapped && mapped.logo) || '';
+          (Array.isArray(drv.plays) ? drv.plays : []).forEach(pl => {
+            const typeText = (pl.type && pl.type.text) || '';
+            const text = pl.text || '';
+            const yards = Number(pl.statYardage) || 0;
+            const isScoring = !!pl.scoringPlay;
+            const isTurnover = /interception|fumble|safety|blocked|turnover/i.test(typeText + ' ' + text);
+            const isBigPlay = yards >= 20;
+            if (!isScoring && !isTurnover && !isBigPlay) return;
+            const qtr = (pl.period && pl.period.number) || 1;
+            const clock = (pl.clock && pl.clock.displayValue) || '';
+            const dedupeKey = qtr + '|' + clock + '|' + text;
+            if (seenPlays.has(dedupeKey)) return;
+            seenPlays.add(dedupeKey);
+            keyPlays.push({
+              isScoring,
+              isTurnover,
+              isBigPlay,
+              yards,
+              qtr,
+              clock,
+              teamAbbr,
+              teamLogo,
+              text,
+              type: typeText,
+              awayScore: pl.awayScore,
+              homeScore: pl.homeScore
+            });
+          });
+        });
+
+        appState.gameSummaryCache[key] = {
+          status: 'ready',
+          fetchedAt: Date.now(),
+          awayAbbr,
+          homeAbbr,
+          videos,
+          scoringPlays,
+          keyPlays
+        };
+      } catch (e) {
+        appState.gameSummaryCache[key] = { status: 'error', fetchedAt: Date.now(), videos: [], scoringPlays: [], keyPlays: [], awayAbbr: 'AWAY', homeAbbr: 'HOME' };
+      }
+
+      if (appState.activeModalEventId === key) {
+        renderModalSummaryPanels_();
+      }
+    }
+
     function openGameModal(idx) {
       const g = appState.displayedGames[idx];
       if (!g) return;
       const modal = document.getElementById('gameDetailsModal');
       const body = document.getElementById('gameModalBody');
+
+      appState.activeModalEventId = g.eventId ? String(g.eventId) : null;
+      appState.activeModalGameState = g.gameState;
+      appState.activeModalTab = 'overview';
+      appState.activeHighlightIdx = 0;
+      appState.activePlaysFilter = 'scoring';
 
       let linescoreHtml = '';
       if (g.teamLinescores && g.teamLinescores.length > 0) {
@@ -1465,6 +1893,34 @@
 
       const dogTeamName = g.isUnderdog ? g.team : (g.oppIsUnderdog ? g.opponent : null);
       const localKickoff = formatLocalKickoff(g.startTime, g.kickoffFormatted);
+      const hasRichTabs = g.gameState !== 'pre' && !!g.eventId;
+
+      const overviewHtml = `
+        <div id="modalTabOverview" class="space-y-4">
+          ${sitHtml}
+          ${linescoreHtml}
+
+          <div class="bg-slate-950/60 p-3 rounded-2xl border border-slate-800 text-xs space-y-1.5 font-mono">
+            <div class="flex justify-between"><span class="text-slate-500">Kickoff:</span><span class="text-slate-300">${localKickoff || 'TBD'}</span></div>
+            ${g.tvBroadcast ? `<div class="flex justify-between"><span class="text-slate-500">TV Channel:</span><span class="text-indigo-300 font-bold uppercase">${g.tvBroadcast}</span></div>` : ''}
+            ${g.venueName ? `<div class="flex justify-between"><span class="text-slate-500">Stadium:</span><span class="text-slate-300 text-right">${g.venueName}${g.venueCity ? ` (${g.venueCity})` : ''}</span></div>` : ''}
+          </div>
+
+          <div class="bg-slate-950/60 p-3 rounded-2xl border border-slate-800 text-xs space-y-1.5 font-mono">
+            <div class="flex justify-between"><span class="text-slate-500">Opening Line:</span><span class="text-slate-300">${g.openSpr || 'N/A'} ${g.openML ? `(${g.openML})` : ''}</span></div>
+            <div class="flex justify-between"><span class="text-slate-500">Closing Line:</span><span class="text-slate-300">${g.closeSpr || g.currentSpr || 'N/A'} ${g.closeML ? `(${g.closeML})` : ''}</span></div>
+            <div class="flex justify-between pt-1 border-t border-slate-800 font-bold"><span class="text-slate-400">Bonus Stakes:</span><span class="${dogTeamName ? 'text-amber-400' : 'text-slate-500'}">${dogTeamName ? `★ ${dogTeamName} Underdog Eligible (+1 pt)` : 'Standard Matchup (2 pts for Win)'}</span></div>
+          </div>
+        </div>
+      `;
+
+      const tabsBarHtml = hasRichTabs ? `
+        <div role="tablist" aria-label="Game details sections" class="bg-slate-950/80 border border-slate-800 p-1 rounded-2xl flex items-center gap-1">
+          <button id="modalTabBtnOverview" role="tab" aria-selected="true" onclick="switchModalTab('overview')" class="flex-1 min-h-[44px] px-2 rounded-xl text-xs font-bold bg-indigo-600 text-white shadow-sm flex items-center justify-center space-x-1 transition"><span>Overview</span></button>
+          <button id="modalTabBtnHighlights" role="tab" aria-selected="false" onclick="switchModalTab('highlights')" class="flex-1 min-h-[44px] px-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-slate-200 flex items-center justify-center space-x-1 transition"><span>Highlights</span><span id="modalHighlightsCount" class="font-mono text-[10px] opacity-80"></span></button>
+          <button id="modalTabBtnPlays" role="tab" aria-selected="false" onclick="switchModalTab('plays')" class="flex-1 min-h-[44px] px-2 rounded-xl text-xs font-semibold text-slate-400 hover:text-slate-200 flex items-center justify-center space-x-1 transition"><span>Key Plays</span><span id="modalPlaysCount" class="font-mono text-[10px] opacity-80"></span></button>
+        </div>
+      ` : '';
 
       body.innerHTML = `
         <div class="bg-slate-950/70 border border-slate-800/80 rounded-2xl p-4 shadow-inner space-y-3">
@@ -1488,26 +1944,21 @@
           </div>
         </div>
 
-        ${sitHtml}
-        ${linescoreHtml}
-
-        <div class="bg-slate-950/60 p-3 rounded-2xl border border-slate-800 text-xs space-y-1.5 font-mono">
-          <div class="flex justify-between"><span class="text-slate-500">Kickoff:</span><span class="text-slate-300">${localKickoff || 'TBD'}</span></div>
-          ${g.tvBroadcast ? `<div class="flex justify-between"><span class="text-slate-500">TV Channel:</span><span class="text-indigo-300 font-bold uppercase">${g.tvBroadcast}</span></div>` : ''}
-          ${g.venueName ? `<div class="flex justify-between"><span class="text-slate-500">Stadium:</span><span class="text-slate-300 text-right">${g.venueName}${g.venueCity ? ` (${g.venueCity})` : ''}</span></div>` : ''}
-        </div>
-
-        <div class="bg-slate-950/60 p-3 rounded-2xl border border-slate-800 text-xs space-y-1.5 font-mono">
-          <div class="flex justify-between"><span class="text-slate-500">Opening Line:</span><span class="text-slate-300">${g.openSpr || 'N/A'} ${g.openML ? `(${g.openML})` : ''}</span></div>
-          <div class="flex justify-between"><span class="text-slate-500">Closing Line:</span><span class="text-slate-300">${g.closeSpr || g.currentSpr || 'N/A'} ${g.closeML ? `(${g.closeML})` : ''}</span></div>
-          <div class="flex justify-between pt-1 border-t border-slate-800 font-bold"><span class="text-slate-400">Bonus Stakes:</span><span class="${dogTeamName ? 'text-amber-400' : 'text-slate-500'}">${dogTeamName ? `★ ${dogTeamName} Underdog Eligible (+1 pt)` : 'Standard Matchup (2 pts for Win)'}</span></div>
-        </div>
+        ${tabsBarHtml}
+        ${overviewHtml}
+        ${hasRichTabs ? '<div id="modalTabHighlights" class="hidden"></div><div id="modalTabPlays" class="hidden"></div>' : ''}
       `;
       modal.classList.remove('hidden');
       syncBodyScrollLock();
+
+      if (hasRichTabs) {
+        fetchGameSummary_(g.eventId, g.gameState);
+      }
     }
 
     function closeGameModal() {
+      pauseModalVideo_();
+      appState.activeModalEventId = null;
       document.getElementById('gameDetailsModal').classList.add('hidden');
       syncBodyScrollLock();
     }
