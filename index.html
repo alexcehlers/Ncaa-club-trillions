@@ -20,18 +20,6 @@
     @media (display-mode: standalone) {
       .app-header { padding-top: calc(env(safe-area-inset-top, 0px) + 18px); }
     }
-    .header-controls-collapsible {
-      max-height: 140px;
-      opacity: 1;
-      overflow: hidden;
-      transition: max-height 220ms ease, opacity 180ms ease, margin 220ms ease;
-    }
-    .header-controls-collapsed {
-      max-height: 0px;
-      opacity: 0;
-      margin-top: 0px !important;
-      pointer-events: none;
-    }
     @keyframes pulse-fast { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
     .animate-pulse-fast { animation: pulse-fast 1.2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
     .no-scrollbar::-webkit-scrollbar { display: none; }
@@ -66,27 +54,6 @@
           </button>
         </div>
       </div>
-
-      <!-- Row 2: Week Stepper + Live Standings/Filter Chip Strip (Games tab only) -->
-      <div id="gamesHeaderControls" class="header-controls-collapsible space-y-2">
-        <div class="flex items-center gap-1.5">
-          <button type="button" id="weekPrevBtn" onclick="stepWeek(-1)" aria-label="Previous week" class="h-11 w-11 shrink-0 bg-slate-800 hover:bg-slate-700 disabled:opacity-35 disabled:pointer-events-none text-slate-200 rounded-xl border border-slate-700 flex items-center justify-center text-lg font-bold transition active:scale-95">‹</button>
-          <div class="relative flex-1 min-w-0">
-            <select id="weekDropdown" onchange="changeWeek(this.value)" aria-label="Select week" class="w-full h-11 bg-slate-800 text-slate-100 font-semibold text-base pl-3.5 pr-8 rounded-xl border border-slate-700 outline-none focus:ring-2 focus:ring-indigo-500 appearance-none">
-              <option value="0">Week 0</option><option value="1" selected>Week 1</option><option value="2">Week 2</option>
-              <option value="3">Week 3</option><option value="4">Week 4</option><option value="5">Week 5</option>
-              <option value="6">Week 6</option><option value="7">Week 7</option><option value="8">Week 8</option>
-              <option value="9">Week 9</option><option value="10">Week 10</option><option value="11">Week 11</option>
-              <option value="12">Week 12</option><option value="13">Week 13</option><option value="14">Wk 14 • Conf</option>
-              <option value="post">Postseason</option>
-            </select>
-            <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs">▾</span>
-          </div>
-          <button type="button" id="weekNextBtn" onclick="stepWeek(1)" aria-label="Next week" class="h-11 w-11 shrink-0 bg-slate-800 hover:bg-slate-700 disabled:opacity-35 disabled:pointer-events-none text-slate-200 rounded-xl border border-slate-700 flex items-center justify-center text-lg font-bold transition active:scale-95">›</button>
-        </div>
-
-        <div id="managerPulseStrip" role="group" aria-label="Filter games by manager" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"></div>
-      </div>
     </div>
   </header>
 
@@ -117,7 +84,28 @@
   </div>
 
   <!-- Tab 1: Games View -->
-  <main id="gamesView" class="max-w-xl mx-auto px-4 mt-2 space-y-4">
+  <main id="gamesView" class="max-w-xl mx-auto px-4 mt-2.5 space-y-3">
+    <!-- Week Stepper + Live Standings/Filter Chip Strip -->
+    <div id="gamesHeaderControls" class="space-y-2.5 pt-1">
+      <div class="flex items-center gap-1.5">
+        <button type="button" id="weekPrevBtn" onclick="stepWeek(-1)" aria-label="Previous week" class="h-11 w-11 shrink-0 bg-slate-800 hover:bg-slate-700 disabled:opacity-35 disabled:pointer-events-none text-slate-200 rounded-xl border border-slate-700 flex items-center justify-center text-lg font-bold transition active:scale-95">‹</button>
+        <div class="relative flex-1 min-w-0">
+          <select id="weekDropdown" onchange="changeWeek(this.value)" aria-label="Select week" class="w-full h-11 bg-slate-800 text-slate-100 font-semibold text-base pl-3.5 pr-8 rounded-xl border border-slate-700 outline-none focus:ring-2 focus:ring-indigo-500 appearance-none">
+            <option value="0">Week 0</option><option value="1" selected>Week 1</option><option value="2">Week 2</option>
+            <option value="3">Week 3</option><option value="4">Week 4</option><option value="5">Week 5</option>
+            <option value="6">Week 6</option><option value="7">Week 7</option><option value="8">Week 8</option>
+            <option value="9">Week 9</option><option value="10">Week 10</option><option value="11">Week 11</option>
+            <option value="12">Week 12</option><option value="13">Week 13</option><option value="14">Wk 14 • Conf</option>
+            <option value="post">Postseason</option>
+          </select>
+          <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs">▾</span>
+        </div>
+        <button type="button" id="weekNextBtn" onclick="stepWeek(1)" aria-label="Next week" class="h-11 w-11 shrink-0 bg-slate-800 hover:bg-slate-700 disabled:opacity-35 disabled:pointer-events-none text-slate-200 rounded-xl border border-slate-700 flex items-center justify-center text-lg font-bold transition active:scale-95">›</button>
+      </div>
+
+      <div id="managerPulseStrip" role="group" aria-label="Filter games by manager" class="flex items-center gap-1 overflow-x-auto no-scrollbar pb-0.5"></div>
+    </div>
+
     <!-- Accessible 44px underline filter tabs -->
     <div class="flex items-center border-b border-slate-800 overflow-x-auto no-scrollbar space-x-1 text-sm font-semibold">
       <button type="button" onclick="setStatusFilter('ALL')" id="stAll" class="h-11 px-3 text-white border-b-2 border-indigo-500 whitespace-nowrap transition">All</button>
@@ -387,14 +375,11 @@
       document.body.classList.toggle('overflow-hidden', modalOpen);
     }
 
-    function setHeaderCollapsed_(collapsed) {
-      const el = document.getElementById('gamesHeaderControls');
-      if (!el || appState.activeTab !== 'games') return;
-      el.classList.toggle('header-controls-collapsed', !!collapsed);
-    }
-
     function switchTab(tab) {
-      if (tab === appState.activeTab) return;
+      if (tab === appState.activeTab) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
       if (appState.activeTab === 'games') {
         appState.savedGamesScrollY = window.scrollY || 0;
       }
@@ -405,8 +390,6 @@
       const isAnalyst = (tab === 'analyst');
 
       document.getElementById('gamesView').classList.toggle('hidden', !isGames);
-      document.getElementById('gamesHeaderControls').classList.toggle('hidden', !isGames);
-      if (isGames) setHeaderCollapsed_(false);
       document.getElementById('standingsView').classList.toggle('hidden', !isStandings);
       document.getElementById('analystView').classList.toggle('hidden', !isAnalyst);
 
@@ -541,7 +524,6 @@
 
     function changeWeek(wk) {
       appState.currentWeek = (wk === 'post') ? 'post' : parseInt(wk, 10);
-      setHeaderCollapsed_(false);
       const hasCachedWeek = Array.isArray(appState.allWeeks[appState.currentWeek]);
       appState.games = hasCachedWeek ? appState.allWeeks[appState.currentWeek] : [];
       updateHeaderCounts();
@@ -609,7 +591,7 @@
       const isAll = (appState.selectedManager === 'ALL');
 
       const allChip = `
-        <button type="button" onclick="setManagerFilter('ALL')" class="h-9 px-3 shrink-0 rounded-xl text-xs font-bold border transition active:scale-95 ${isAll ? 'bg-indigo-600 border-indigo-500 text-white shadow-sm' : 'bg-slate-800/90 border-slate-700 text-slate-300 hover:text-white'}">All</button>
+        <button type="button" onclick="setManagerFilter('ALL')" class="h-9 px-2.5 shrink-0 rounded-xl text-[11px] font-bold border transition active:scale-95 ${isAll ? 'bg-indigo-600 border-indigo-500 text-white shadow-sm' : 'bg-slate-800/90 border-slate-700 text-slate-300 hover:text-white'}">All</button>
       `;
 
       const mgrChips = sorted.map(m => {
@@ -621,11 +603,11 @@
           ? t.chipActive
           : 'bg-slate-800/80 border-slate-700/90 text-slate-300 hover:border-slate-600';
         return `
-          <button type="button" onclick="setManagerFilter('${key === appState.selectedManager ? 'ALL' : key}')" class="h-9 px-2.5 shrink-0 rounded-xl text-xs font-bold border flex items-center space-x-1.5 transition active:scale-95 ${cls}">
-            <span class="w-2 h-2 rounded-full ${t.dot} shrink-0"></span>
+          <button type="button" onclick="setManagerFilter('${key === appState.selectedManager ? 'ALL' : key}')" class="h-9 px-2 shrink-0 rounded-xl text-[11px] font-bold border flex items-center gap-1 transition active:scale-95 ${cls}">
+            <span class="w-1.5 h-1.5 rounded-full ${t.dot} shrink-0"></span>
             <span>${escapeHtml_(m.name)}</span>
             ${isMine ? '<span class="text-amber-300 text-[10px]" aria-label="Pinned team">★</span>' : ''}
-            <span class="font-mono text-[11px] opacity-85">${m.totalPoints}</span>
+            <span class="font-mono text-[10px] opacity-85">${m.totalPoints}</span>
             ${m.liveBoosts ? '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse-fast shrink-0"></span>' : ''}
           </button>
         `;
@@ -636,7 +618,6 @@
 
     function setManagerFilter(mgr) {
       appState.selectedManager = mgr;
-      setHeaderCollapsed_(false);
       renderManagerPulseStrip();
       renderCards();
     }
@@ -2761,27 +2742,10 @@
       }, { passive: true });
     }
 
-    function initHeaderAutoCollapse_() {
-      let lastY = window.scrollY || 0;
-      window.addEventListener('scroll', () => {
-        if (appState.activeTab !== 'games') return;
-        const y = window.scrollY || 0;
-        if (y <= 24) {
-          setHeaderCollapsed_(false);
-        } else if (y - lastY > 14 && y > 64) {
-          setHeaderCollapsed_(true);
-        } else if (lastY - y > 14) {
-          setHeaderCollapsed_(false);
-        }
-        lastY = y;
-      }, { passive: true });
-    }
-
     window.onload = () => {
       bootstrapData();
       initPushNotifications_();
       initPullToRefresh_();
-      initHeaderAutoCollapse_();
       if (new URLSearchParams(window.location.search).get('tab') === 'analyst') {
         switchTab('analyst');
       }
