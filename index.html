@@ -210,6 +210,18 @@
 
   <!-- Tab 3: Weekly Analyst View -->
   <section id="analystView" class="hidden max-w-xl mx-auto px-4 mt-4 space-y-4">
+    <!-- Web Push Alerts Card -->
+    <div id="pushAlertCard" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-3.5 flex items-center justify-between gap-3">
+      <div class="flex items-center space-x-2.5 min-w-0">
+        <span class="text-lg shrink-0">🔔</span>
+        <div class="min-w-0">
+          <div class="text-xs font-extrabold uppercase tracking-wider text-slate-200">Friday Analyst Alerts</div>
+          <div id="pushStatusText" class="text-[11px] text-slate-400 truncate">Get notified when the weekly brief drops</div>
+        </div>
+      </div>
+      <button onclick="toggleAnalystPush()" id="pushToggleBtn" class="shrink-0 h-9 px-3.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white transition active:scale-95">Enable</button>
+    </div>
+
     <!-- Week Flipper (44px touch target) -->
     <div class="relative">
       <select id="analystWeekDropdown" onchange="selectBriefWeek(this.value)" aria-label="Select analyst week" class="w-full h-11 bg-slate-800 text-slate-100 font-semibold text-[15px] pl-3.5 pr-8 rounded-xl border border-slate-700 outline-none focus:ring-2 focus:ring-indigo-500 appearance-none">
@@ -251,6 +263,7 @@
   <script>
     const CACHE_KEY = 'ncaa_hub_data_v6';
     const API_URL = 'https://script.google.com/macros/s/AKfycbyZKyCrHfH-WnA35mUers9oVM6i152Dyhiga3toWBioXEspxbQG68w1-NiDmT3gWDk4Kg/exec';
+    const VAPID_PUBLIC_KEY = 'BDZZyhBeOl4wEfR2kuRWVltTS4Drnl6JQvj4mLRs_S_gy0qESvcZv1cfWhzFyCE8UM0w21Zxdt_KgABEQMdqBSE';
 
     function callBackend(fnName, arg, onSuccess, onFailure) {
       if (typeof google !== 'undefined' && google.script && google.script.run) {
@@ -1500,8 +1513,141 @@
       if (!document.getElementById('gameDetailsModal').classList.contains('hidden')) closeGameModal();
     });
 
+    let swRegistration = null;
+    let currentPushSubscription = null;
+
+    function urlBase64ToUint8Array(base64String) {
+      const padding = '='.repeat((4 - base64String.length % 4) % 4);
+      const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+      const rawData = window.atob(base64);
+      const outputArray = new Uint8Array(rawData.length);
+      for (let i = 0; i < rawData.length; ++i) outputArray[i] = rawData.charCodeAt(i);
+      return outputArray;
+    }
+
+    function isStandalonePwa_() {
+      return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+    }
+
+    function updatePushUi_() {
+      const card = document.getElementById('pushAlertCard');
+      const statusText = document.getElementById('pushStatusText');
+      const btn = document.getElementById('pushToggleBtn');
+      if (!card || !statusText || !btn) return;
+      if (typeof google !== 'undefined' && google.script && google.script.run) {
+        card.classList.add('hidden');
+        return;
+      }
+      card.classList.remove('hidden');
+
+      const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      if (isIos && !isStandalonePwa_()) {
+        statusText.textContent = 'Add to Home Screen in Safari to enable alerts';
+        btn.textContent = 'PWA Only';
+        btn.disabled = true;
+        btn.className = 'shrink-0 h-9 px-3 rounded-xl text-xs font-bold bg-slate-800 text-slate-500 cursor-not-allowed';
+        return;
+      }
+
+      if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+        statusText.textContent = 'Push notifications are not supported on this browser';
+        btn.classList.add('hidden');
+        return;
+      }
+
+      if (Notification.permission === 'denied') {
+        statusText.textContent = 'Blocked in device settings — allow notifications to enable';
+        btn.textContent = 'Blocked';
+        btn.disabled = true;
+        btn.className = 'shrink-0 h-9 px-3 rounded-xl text-xs font-bold bg-slate-800 text-rose-400 cursor-not-allowed';
+        return;
+      }
+
+      btn.disabled = false;
+      btn.classList.remove('hidden');
+      if (currentPushSubscription) {
+        statusText.textContent = 'Active — you will get Friday Analyst Brief alerts';
+        btn.textContent = 'Turn Off';
+        btn.className = 'shrink-0 h-9 px-3.5 rounded-xl text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30 transition active:scale-95';
+      } else {
+        statusText.textContent = 'Get notified when the Friday brief drops';
+        btn.textContent = 'Enable';
+        btn.className = 'shrink-0 h-9 px-3.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white transition active:scale-95';
+      }
+    }
+
+    async function initPushNotifications_() {
+      if (typeof google !== 'undefined' && google.script && google.script.run) return;
+      if (!('serviceWorker' in navigator)) { updatePushUi_(); return; }
+      try {
+        swRegistration = await navigator.serviceWorker.register('./sw.js');
+        navigator.serviceWorker.addEventListener('message', (event) => {
+          if (event.data && event.data.type === 'OPEN_ANALYST') switchTab('analyst');
+        });
+        if ('PushManager' in window) {
+          currentPushSubscription = await swRegistration.pushManager.getSubscription();
+        }
+      } catch (e) {
+        console.warn('SW registration failed:', e);
+      }
+      updatePushUi_();
+    }
+
+    async function toggleAnalystPush() {
+      const btn = document.getElementById('pushToggleBtn');
+      const statusText = document.getElementById('pushStatusText');
+      if (!swRegistration) {
+        statusText.textContent = 'Service worker not ready yet — try again';
+        return;
+      }
+      btn.disabled = true;
+      try {
+        if (currentPushSubscription) {
+          const endpoint = currentPushSubscription.endpoint;
+          await currentPushSubscription.unsubscribe();
+          currentPushSubscription = null;
+          await fetch(API_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({ action: 'unsubscribePush', endpoint })
+          });
+        } else {
+          const perm = await Notification.requestPermission();
+          if (perm !== 'granted') {
+            updatePushUi_();
+            return;
+          }
+          const sub = await swRegistration.pushManager.subscribe({
+            userVisibleOnly: true,
+            applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+          });
+          const res = await fetch(API_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            body: JSON.stringify({
+              action: 'subscribePush',
+              subscription: sub.toJSON(),
+              userAgent: navigator.userAgent
+            })
+          });
+          const data = await res.json();
+          if (!data || !data.success) throw new Error((data && data.error) || 'Failed to save subscription');
+          currentPushSubscription = sub;
+        }
+      } catch (e) {
+        statusText.textContent = 'Error: ' + (e.message || 'Could not update alerts');
+      } finally {
+        btn.disabled = false;
+        updatePushUi_();
+      }
+    }
+
     window.onload = () => {
       bootstrapData();
+      initPushNotifications_();
+      if (new URLSearchParams(window.location.search).get('tab') === 'analyst') {
+        switchTab('analyst');
+      }
       setInterval(() => { if (shouldAutoPoll()) lazyLoadWeekData(appState.currentWeek); }, 30000);
     };
     document.addEventListener('visibilitychange', () => {
