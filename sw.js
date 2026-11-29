@@ -8,6 +8,14 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(self.clients.claim());
 });
 
+self.addEventListener('fetch', (event) => {
+  if (event.request.mode === 'navigate') {
+    event.respondWith(
+      fetch(event.request, { cache: 'no-store' }).catch(() => fetch(event.request))
+    );
+  }
+});
+
 self.addEventListener('push', (event) => {
   const fetchBriefNotification = async () => {
     let title = '🏈 NCAA Weekly Analyst Brief';

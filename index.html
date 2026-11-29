@@ -402,6 +402,7 @@
     }
 
     function manualRefresh(onDone) {
+      if (swRegistration) swRegistration.update().catch(() => {});
       if (appState.currentWeek !== null) lazyLoadWeekData(appState.currentWeek, true, onDone);
       else if (typeof onDone === 'function') onDone(false);
     }
@@ -1592,7 +1593,7 @@
       if (typeof google !== 'undefined' && google.script && google.script.run) return;
       if (!('serviceWorker' in navigator)) { updatePushUi_(); return; }
       try {
-        swRegistration = await navigator.serviceWorker.register('./sw.js');
+        swRegistration = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
         navigator.serviceWorker.addEventListener('message', (event) => {
           if (event.data && event.data.type === 'OPEN_ANALYST') switchTab('analyst');
         });
@@ -1759,8 +1760,11 @@
       setInterval(() => { if (shouldAutoPoll()) lazyLoadWeekData(appState.currentWeek); }, 30000);
     };
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'visible' && appState.currentWeek !== null && (Date.now() - appState.lastSyncAt > 20000)) {
-        lazyLoadWeekData(appState.currentWeek);
+      if (document.visibilityState === 'visible') {
+        if (swRegistration) swRegistration.update().catch(() => {});
+        if (appState.currentWeek !== null && (Date.now() - appState.lastSyncAt > 20000)) {
+          lazyLoadWeekData(appState.currentWeek);
+        }
       }
     });
   </script>
