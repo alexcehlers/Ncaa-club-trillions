@@ -2,7 +2,7 @@
 <html lang="en" class="bg-slate-900">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="theme-color" content="#0f172a">
   <meta name="color-scheme" content="dark">
   <meta name="robots" content="noindex, nofollow">
@@ -20,6 +20,18 @@
     @media (display-mode: standalone) {
       .app-header { padding-top: calc(env(safe-area-inset-top, 0px) + 18px); }
     }
+    .header-controls-collapsible {
+      max-height: 140px;
+      opacity: 1;
+      overflow: hidden;
+      transition: max-height 220ms ease, opacity 180ms ease, margin 220ms ease;
+    }
+    .header-controls-collapsed {
+      max-height: 0px;
+      opacity: 0;
+      margin-top: 0px !important;
+      pointer-events: none;
+    }
     @keyframes pulse-fast { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
     .animate-pulse-fast { animation: pulse-fast 1.2s cubic-bezier(0.4, 0, 0.6, 1) infinite; }
     .no-scrollbar::-webkit-scrollbar { display: none; }
@@ -29,48 +41,51 @@
 <body class="bg-slate-950 text-slate-100 min-h-screen pb-28 font-sans antialiased selection:bg-indigo-500">
 
   <!-- Mobile Header -->
-  <header class="sticky top-0 z-40 bg-slate-900 border-b border-slate-800 shadow-md app-header">
-    <div class="max-w-xl mx-auto px-4 pt-2 pb-3 space-y-3">
-      <!-- Row 1: App Title + Refresh -->
-      <div class="flex items-center justify-between gap-3">
-        <div class="flex items-center space-x-3 min-w-0">
-          <span class="text-2xl shrink-0">🏈</span>
+  <header class="sticky top-0 z-40 bg-slate-900/95 backdrop-blur-md border-b border-slate-800 shadow-md app-header">
+    <div class="max-w-xl mx-auto px-4 pt-2 pb-2.5 space-y-2.5">
+      <!-- Row 1: App Title + Alerts + Refresh -->
+      <div class="flex items-center justify-between gap-2">
+        <div class="flex items-center space-x-2.5 min-w-0">
+          <span class="text-2xl shrink-0" aria-hidden="true">🏈</span>
           <div class="min-w-0">
             <h1 class="font-black text-lg tracking-tight leading-tight text-white">NCAA League Hub</h1>
             <div class="flex items-center space-x-1.5 mt-0.5 text-xs font-medium text-slate-400">
               <span id="syncDot" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse-fast shrink-0"></span>
               <span id="subHeader" class="text-indigo-300 font-semibold truncate">Loading season...</span>
-              <span id="syncTime" class="text-slate-500 font-mono shrink-0"></span>
+              <span id="syncTime" class="text-slate-400 font-mono shrink-0"></span>
             </div>
           </div>
         </div>
-        <button onclick="manualRefresh()" id="refreshBtn" aria-label="Refresh scores" class="h-11 w-11 shrink-0 bg-slate-800 hover:bg-slate-700 text-slate-200 text-base rounded-xl border border-slate-700 flex items-center justify-center transition active:scale-95">🔄</button>
+        <div class="flex items-center space-x-2 shrink-0">
+          <button type="button" onclick="handleHeaderPushClick()" id="headerPushBtn" aria-label="Toggle weekly analyst notifications" class="hidden relative h-11 w-11 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl border border-slate-700 flex items-center justify-center transition active:scale-95">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+            <span id="headerPushDot" class="hidden absolute top-2 right-2 w-2 h-2 rounded-full bg-emerald-400 ring-2 ring-slate-800"></span>
+          </button>
+          <button type="button" onclick="manualRefresh()" id="refreshBtn" aria-label="Refresh scores" class="h-11 w-11 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-xl border border-slate-700 flex items-center justify-center transition active:scale-95">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>
+          </button>
+        </div>
       </div>
 
-      <!-- Row 2: Week + Manager Selectors (Games tab only) -->
-      <div id="gamesHeaderControls" class="grid grid-cols-2 gap-2.5">
-        <div class="relative">
-          <select id="weekDropdown" onchange="changeWeek(this.value)" aria-label="Select week" class="w-full h-11 bg-slate-800 text-slate-100 font-semibold text-[15px] pl-3.5 pr-8 rounded-xl border border-slate-700 outline-none focus:ring-2 focus:ring-indigo-500 appearance-none">
-            <option value="0">Week 0</option><option value="1" selected>Week 1</option><option value="2">Week 2</option>
-            <option value="3">Week 3</option><option value="4">Week 4</option><option value="5">Week 5</option>
-            <option value="6">Week 6</option><option value="7">Week 7</option><option value="8">Week 8</option>
-            <option value="9">Week 9</option><option value="10">Week 10</option><option value="11">Week 11</option>
-            <option value="12">Week 12</option><option value="13">Week 13</option><option value="14">Wk 14 • Conf</option>
-            <option value="post">Postseason</option>
-          </select>
-          <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs">▾</span>
+      <!-- Row 2: Week Stepper + Live Standings/Filter Chip Strip (Games tab only) -->
+      <div id="gamesHeaderControls" class="header-controls-collapsible space-y-2">
+        <div class="flex items-center gap-1.5">
+          <button type="button" id="weekPrevBtn" onclick="stepWeek(-1)" aria-label="Previous week" class="h-11 w-11 shrink-0 bg-slate-800 hover:bg-slate-700 disabled:opacity-35 disabled:pointer-events-none text-slate-200 rounded-xl border border-slate-700 flex items-center justify-center text-lg font-bold transition active:scale-95">‹</button>
+          <div class="relative flex-1 min-w-0">
+            <select id="weekDropdown" onchange="changeWeek(this.value)" aria-label="Select week" class="w-full h-11 bg-slate-800 text-slate-100 font-semibold text-base pl-3.5 pr-8 rounded-xl border border-slate-700 outline-none focus:ring-2 focus:ring-indigo-500 appearance-none">
+              <option value="0">Week 0</option><option value="1" selected>Week 1</option><option value="2">Week 2</option>
+              <option value="3">Week 3</option><option value="4">Week 4</option><option value="5">Week 5</option>
+              <option value="6">Week 6</option><option value="7">Week 7</option><option value="8">Week 8</option>
+              <option value="9">Week 9</option><option value="10">Week 10</option><option value="11">Week 11</option>
+              <option value="12">Week 12</option><option value="13">Week 13</option><option value="14">Wk 14 • Conf</option>
+              <option value="post">Postseason</option>
+            </select>
+            <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs">▾</span>
+          </div>
+          <button type="button" id="weekNextBtn" onclick="stepWeek(1)" aria-label="Next week" class="h-11 w-11 shrink-0 bg-slate-800 hover:bg-slate-700 disabled:opacity-35 disabled:pointer-events-none text-slate-200 rounded-xl border border-slate-700 flex items-center justify-center text-lg font-bold transition active:scale-95">›</button>
         </div>
 
-        <div class="relative">
-          <select id="managerDropdown" onchange="setManagerFilter(this.value)" aria-label="Filter by manager" class="w-full h-11 bg-slate-800 text-slate-100 font-semibold text-[15px] pl-3.5 pr-8 rounded-xl border border-slate-700 outline-none focus:ring-2 focus:ring-indigo-500 appearance-none">
-            <option value="ALL" selected>All Managers</option>
-            <option value="ALEX">Alex</option>
-            <option value="KYLE">Kyle</option>
-            <option value="JOSH">Josh</option>
-            <option value="MATT">Matt</option>
-          </select>
-          <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs">▾</span>
-        </div>
+        <div id="managerPulseStrip" role="group" aria-label="Filter games by manager" class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5"></div>
       </div>
     </div>
   </header>
@@ -84,17 +99,20 @@
     </div>
   </div>
 
-  <!-- Interactive Game Details Modal -->
-  <div id="gameDetailsModal" role="dialog" aria-modal="true" aria-label="Game Center" onclick="if (event.target === this) closeGameModal()" class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm hidden flex items-center justify-center p-4">
-    <div class="bg-slate-900 border border-slate-700 rounded-3xl max-w-lg w-full shadow-2xl max-h-[90vh] overflow-y-auto no-scrollbar">
-      <div class="sticky top-0 z-10 bg-slate-900/95 backdrop-blur-sm flex items-center justify-between border-b border-slate-800 px-5 py-3">
-        <div class="flex items-center space-x-2">
-          <span class="text-base">📊</span>
-          <h3 class="font-black text-sm uppercase tracking-wider text-indigo-400">Game Center</h3>
+  <!-- Interactive Game Details Modal (Mobile Bottom Sheet) -->
+  <div id="gameDetailsModal" role="dialog" aria-modal="true" aria-label="Game Center" onclick="if (event.target === this) closeGameModal()" class="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm hidden flex items-end sm:items-center justify-center p-0 sm:p-4">
+    <div id="gameModalSheet" class="bg-slate-900 border-t sm:border border-slate-700 rounded-t-3xl sm:rounded-3xl max-w-lg w-full shadow-2xl max-h-[92dvh] overflow-y-auto no-scrollbar pb-[env(safe-area-inset-bottom)]">
+      <div class="sticky top-0 z-10 bg-slate-900/95 backdrop-blur-sm border-b border-slate-800 px-5 pt-2.5 pb-3">
+        <div class="sm:hidden w-10 h-1 rounded-full bg-slate-700 mx-auto mb-2"></div>
+        <div class="flex items-center justify-between">
+          <div class="flex items-center space-x-2">
+            <span class="text-base" aria-hidden="true">📊</span>
+            <h3 class="font-black text-sm uppercase tracking-wider text-indigo-400">Game Center</h3>
+          </div>
+          <button type="button" onclick="closeGameModal()" aria-label="Close Game Center" class="text-slate-400 hover:text-white text-lg font-bold h-11 w-11 -mr-2 rounded-full flex items-center justify-center active:scale-95 transition"><span class="bg-slate-800 h-8 w-8 rounded-full flex items-center justify-center">✕</span></button>
         </div>
-        <button onclick="closeGameModal()" aria-label="Close Game Center" class="text-slate-400 hover:text-white text-lg font-bold h-11 w-11 -mr-2 rounded-full flex items-center justify-center active:scale-95 transition"><span class="bg-slate-800 h-8 w-8 rounded-full flex items-center justify-center">✕</span></button>
       </div>
-      <div id="gameModalBody" class="px-5 pb-5 pt-4 space-y-4"></div>
+      <div id="gameModalBody" class="px-5 pb-6 pt-4 space-y-4"></div>
     </div>
   </div>
 
@@ -102,146 +120,167 @@
   <main id="gamesView" class="max-w-xl mx-auto px-4 mt-2 space-y-4">
     <!-- Accessible 44px underline filter tabs -->
     <div class="flex items-center border-b border-slate-800 overflow-x-auto no-scrollbar space-x-1 text-sm font-semibold">
-      <button onclick="setStatusFilter('ALL')" id="stAll" class="h-11 px-3 text-white border-b-2 border-indigo-500 whitespace-nowrap transition">All</button>
-      <button onclick="setStatusFilter('LIVE')" id="stLive" class="h-11 px-3 text-slate-400 border-b-2 border-transparent whitespace-nowrap transition">Live (<span id="countLive">0</span>)</button>
-      <button onclick="setStatusFilter('FINAL')" id="stFinal" class="h-11 px-3 text-slate-400 border-b-2 border-transparent whitespace-nowrap transition">Final</button>
-      <button onclick="setStatusFilter('UPCOMING')" id="stUpcoming" class="h-11 px-3 text-slate-400 border-b-2 border-transparent whitespace-nowrap transition">Next</button>
-      <button onclick="setStatusFilter('H2H')" id="stH2h" class="h-11 px-3 text-slate-400 border-b-2 border-transparent whitespace-nowrap transition">H2H</button>
-      <button onclick="setStatusFilter('DOGS')" id="stDogs" class="h-11 px-3 text-slate-400 border-b-2 border-transparent whitespace-nowrap transition">Dogs</button>
+      <button type="button" onclick="setStatusFilter('ALL')" id="stAll" class="h-11 px-3 text-white border-b-2 border-indigo-500 whitespace-nowrap transition">All</button>
+      <button type="button" onclick="setStatusFilter('LIVE')" id="stLive" class="h-11 px-3 text-slate-400 border-b-2 border-transparent whitespace-nowrap transition">Live (<span id="countLive">0</span>)</button>
+      <button type="button" onclick="setStatusFilter('FINAL')" id="stFinal" class="h-11 px-3 text-slate-400 border-b-2 border-transparent whitespace-nowrap transition">Final</button>
+      <button type="button" onclick="setStatusFilter('UPCOMING')" id="stUpcoming" class="h-11 px-3 text-slate-400 border-b-2 border-transparent whitespace-nowrap transition">Next</button>
+      <button type="button" onclick="setStatusFilter('H2H')" id="stH2h" class="h-11 px-3 text-slate-400 border-b-2 border-transparent whitespace-nowrap transition">H2H</button>
+      <button type="button" onclick="setStatusFilter('DOGS')" id="stDogs" class="h-11 px-3 text-slate-400 border-b-2 border-transparent whitespace-nowrap transition">Dogs</button>
     </div>
 
     <div id="cardsList" class="space-y-4">
-      <div class="p-12 text-center text-slate-500 text-sm font-medium animate-pulse">Loading season schedule...</div>
+      <div class="p-12 text-center text-slate-400 text-sm font-medium animate-pulse">Loading season schedule...</div>
     </div>
 
-    <div id="byeSection" class="hidden bg-slate-900/40 border border-slate-800/60 rounded-2xl p-3.5">
-      <div class="text-xs uppercase tracking-wider font-bold text-slate-500 mb-2">On Bye This Week</div>
+    <div id="byeSection" class="hidden bg-slate-900/50 border border-slate-800/70 rounded-2xl p-3.5">
+      <div class="text-xs uppercase tracking-wider font-bold text-slate-400 mb-2">On Bye This Week</div>
       <div id="byeList" class="flex flex-wrap gap-1.5"></div>
     </div>
   </main>
 
   <!-- Tab 2: Standings View -->
   <section id="standingsView" class="hidden max-w-xl mx-auto px-4 mt-4 space-y-4">
-    <!-- Manager Standings Card -->
-    <div class="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-5 shadow-lg">
-      <div class="pb-3 border-b border-slate-800">
-        <h2 class="font-extrabold text-sm uppercase tracking-widest text-indigo-400 flex items-center space-x-2">
-          <span>🏆</span> <span>League Standings</span>
-        </h2>
-        <p class="text-xs text-slate-500 mt-1">Tap any manager to expand their 6 drafted teams</p>
-      </div>
-
-      <div class="mt-3">
-        <table class="w-full text-left text-sm">
-          <thead>
-            <tr class="text-slate-500 border-b border-slate-800 uppercase text-[11px] tracking-wider">
-              <th class="pb-2.5 font-bold">Manager</th>
-              <th class="pb-2.5 text-center">W-L</th>
-              <th class="pb-2.5 text-center">🔥</th>
-              <th class="pb-2.5 text-right font-extrabold text-indigo-400">Pts</th>
-            </tr>
-          </thead>
-          <tbody id="leaderboardBody" class="divide-y divide-slate-800/60 font-mono"></tbody>
-        </table>
-      </div>
+    <!-- Sub-Tabs: Standings vs Playoff Odds -->
+    <div role="tablist" aria-label="Standings views" class="bg-slate-900 border border-slate-800 p-1 rounded-2xl grid grid-cols-2 gap-1">
+      <button type="button" id="standingsSubTabTable" role="tab" aria-selected="true" onclick="switchStandingsSubTab('table')" class="min-h-[44px] px-3 rounded-xl text-xs font-bold bg-indigo-600 text-white shadow-sm flex items-center justify-center space-x-1.5 transition">
+        <span>🏆 Standings</span>
+      </button>
+      <button type="button" id="standingsSubTabOdds" role="tab" aria-selected="false" onclick="switchStandingsSubTab('odds')" class="min-h-[44px] px-3 rounded-xl text-xs font-semibold text-slate-400 hover:text-slate-200 flex items-center justify-center space-x-1.5 transition">
+        <span>📈 Playoff Odds</span>
+        <span id="predFavBadge" class="font-mono text-[11px] opacity-85"></span>
+      </button>
     </div>
 
-    <!-- Predicted Ending Position (Collapsible, collapsed by default) -->
-    <details class="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-5 shadow-lg group">
-      <summary class="list-none cursor-pointer flex items-center justify-between">
-        <div class="flex items-center space-x-2">
-          <h2 class="font-extrabold text-sm uppercase tracking-widest text-emerald-400 flex items-center space-x-2">
-            <span>📈</span> <span>Predicted Finish</span>
+    <!-- Standings Sub-Tab Panel -->
+    <div id="standingsTablePanel" class="space-y-4">
+      <!-- Manager Standings Card -->
+      <div class="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-5 shadow-lg">
+        <div class="pb-3 border-b border-slate-800 flex items-start justify-between gap-2">
+          <div>
+            <h2 class="font-extrabold text-sm uppercase tracking-widest text-indigo-400 flex items-center space-x-2">
+              <span>🏆</span> <span>League Standings</span>
+            </h2>
+            <p class="text-xs text-slate-400 mt-1">Tap any manager to expand teams or pin yours</p>
+          </div>
+          <button type="button" onclick="toggleScoringRules()" id="rulesToggleBtn" aria-expanded="false" class="h-9 px-3 shrink-0 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 transition active:scale-95">? Rules</button>
+        </div>
+
+        <!-- Inline Collapsible Scoring Rules -->
+        <div id="scoringRulesPanel" class="hidden mt-3 p-3.5 rounded-2xl bg-slate-950/70 border border-slate-800 space-y-2 text-xs">
+          <div class="flex items-center justify-between pb-1.5 border-b border-slate-800">
+            <span class="font-extrabold uppercase tracking-wider text-slate-300"><span id="rulesSeasonYear">2026</span> Scoring &amp; Stakes</span>
+            <span class="text-[11px] text-amber-300 font-semibold">1st→4th · 2nd→3rd</span>
+          </div>
+          <div class="flex justify-between"><span class="text-slate-300">Regular Season Win</span><span class="font-mono font-bold text-indigo-400">+2 pts</span></div>
+          <div class="flex justify-between"><span class="text-slate-300">Moneyline Underdog Upset Win</span><span class="font-mono font-bold text-amber-400">+1 pt</span></div>
+          <div class="flex justify-between"><span class="text-slate-300">Conf Champ App / Win</span><span class="font-mono font-bold text-indigo-400">+2 / +3 pts</span></div>
+          <div class="flex justify-between"><span class="text-slate-300">CFP App / 1st Rd or Bye</span><span class="font-mono font-bold text-indigo-400">+4 / +6 pts</span></div>
+          <div class="flex justify-between"><span class="text-slate-300">CFP QF / Semi / Natty</span><span class="font-mono font-bold text-emerald-400">+8 / +10 / +16</span></div>
+        </div>
+
+        <div class="mt-3">
+          <table class="w-full text-left text-sm">
+            <thead>
+              <tr class="text-slate-400 border-b border-slate-800 uppercase text-[11px] tracking-wider">
+                <th class="pb-2.5 font-bold">Manager</th>
+                <th class="pb-2.5 text-center">W-L</th>
+                <th class="pb-2.5 text-center" aria-label="Upsets">🔥</th>
+                <th class="pb-2.5 text-right font-extrabold text-indigo-400">Pts</th>
+              </tr>
+            </thead>
+            <tbody id="leaderboardBody" class="divide-y divide-slate-800/60 font-mono"></tbody>
+          </table>
+          <div class="mt-3 pt-2.5 border-t border-slate-800/70 flex items-center justify-end gap-3 text-[11px] text-slate-400">
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-1.5 rounded-full bg-indigo-500"></span>Reg Wins</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-1.5 rounded-full bg-amber-400"></span>Upsets</span>
+            <span class="flex items-center gap-1.5"><span class="w-2.5 h-1.5 rounded-full bg-emerald-400"></span>Postseason</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Season Points Race Trajectory SVG Chart -->
+      <div id="pointsRaceCard" class="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-5 shadow-lg space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="font-extrabold text-sm uppercase tracking-widest text-sky-400 flex items-center space-x-2">
+            <span>📉</span> <span>Season Points Race</span>
           </h2>
+          <span id="pointsRaceRange" class="text-[11px] font-mono text-slate-400"></span>
         </div>
-        <div class="flex items-center space-x-2">
-          <span id="predFavBadge" class="text-[11px] font-mono font-bold text-emerald-400/90"></span>
-          <span class="text-slate-400 text-xs transition-transform group-open:rotate-180">▾</span>
+        <div id="pointsRaceChart"></div>
+      </div>
+
+      <!-- Top Scoring Teams (Collapsible, collapsed by default) -->
+      <details class="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-5 shadow-lg group">
+        <summary class="list-none cursor-pointer min-h-[44px] flex items-center justify-between">
+          <h2 class="font-extrabold text-sm uppercase tracking-widest text-indigo-400 flex items-center space-x-2">
+            <span>🏅</span> <span>Top Drafted Teams</span>
+          </h2>
+          <div class="flex items-center space-x-2">
+            <span class="text-xs text-slate-400 font-semibold">Top 5 MVPs</span>
+            <span class="text-slate-400 text-xs transition-transform group-open:rotate-180">▾</span>
+          </div>
+        </summary>
+        <div id="topTeamsList" class="mt-3 pt-2 border-t border-slate-800 divide-y divide-slate-800/60"></div>
+      </details>
+
+      <!-- Auditable Upset Bonus Log (Collapsible, collapsed by default) -->
+      <details class="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-5 shadow-lg group">
+        <summary class="list-none cursor-pointer min-h-[44px] flex items-center justify-between">
+          <h2 class="font-extrabold text-sm uppercase tracking-widest text-amber-400 flex items-center space-x-2">
+            <span>🔥</span> <span>Upset Bonus Log</span>
+          </h2>
+          <div class="flex items-center space-x-2">
+            <span id="upsetLogCount" class="text-xs text-slate-400 font-mono font-bold">0 upsets</span>
+            <span class="text-slate-400 text-xs transition-transform group-open:rotate-180">▾</span>
+          </div>
+        </summary>
+        <div id="upsetLogList" class="mt-3 pt-2 border-t border-slate-800 divide-y divide-slate-800/60"></div>
+      </details>
+    </div>
+
+    <!-- Playoff Odds Sub-Tab Panel -->
+    <div id="standingsOddsPanel" class="hidden space-y-4">
+      <div class="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-5 shadow-lg space-y-3">
+        <div class="pb-3 border-b border-slate-800">
+          <h2 class="font-extrabold text-sm uppercase tracking-widest text-emerald-400 flex items-center space-x-2">
+            <span>📈</span> <span>Monte Carlo Playoff Odds</span>
+          </h2>
+          <p class="text-xs text-slate-400 leading-relaxed mt-1">
+            2,000 full-bracket simulations using live CFP rankings, zero-sum H2H matchups, conference title games, and a 12-team playoff bracket.
+          </p>
         </div>
-      </summary>
-      <div class="mt-3 pt-3 border-t border-slate-800 space-y-3">
-        <p class="text-xs text-slate-400 leading-relaxed">
-          2,000 full-bracket simulations using live CFP rankings, zero-sum H2H matchups, conference title games, and a 12-team playoff bracket.
-        </p>
         <div id="predictionsList" class="space-y-3"></div>
       </div>
-    </details>
-
-    <!-- Top Scoring Teams (Collapsible, collapsed by default) -->
-    <details class="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-5 shadow-lg group">
-      <summary class="list-none cursor-pointer flex items-center justify-between">
-        <h2 class="font-extrabold text-sm uppercase tracking-widest text-indigo-400 flex items-center space-x-2">
-          <span>🏅</span> <span>Top Drafted Teams</span>
-        </h2>
-        <div class="flex items-center space-x-2">
-          <span class="text-[11px] text-slate-500 font-semibold">Top 5 MVPs</span>
-          <span class="text-slate-400 text-xs transition-transform group-open:rotate-180">▾</span>
-        </div>
-      </summary>
-      <div id="topTeamsList" class="mt-3 pt-2 border-t border-slate-800 divide-y divide-slate-800/60"></div>
-    </details>
-
-    <!-- Auditable Upset Bonus Log (Collapsible, collapsed by default) -->
-    <details class="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-5 shadow-lg group">
-      <summary class="list-none cursor-pointer flex items-center justify-between">
-        <h2 class="font-extrabold text-sm uppercase tracking-widest text-amber-400 flex items-center space-x-2">
-          <span>🔥</span> <span>Upset Bonus Log</span>
-        </h2>
-        <div class="flex items-center space-x-2">
-          <span id="upsetLogCount" class="text-[11px] text-slate-500 font-mono font-bold">0 upsets</span>
-          <span class="text-slate-400 text-xs transition-transform group-open:rotate-180">▾</span>
-        </div>
-      </summary>
-      <div id="upsetLogList" class="mt-3 pt-2 border-t border-slate-800 divide-y divide-slate-800/60"></div>
-    </details>
-
-    <!-- 2026 Scoring Reference Table (Collapsible) -->
-    <details class="bg-slate-900 border border-slate-800 rounded-3xl p-4 sm:p-5 shadow-lg group">
-      <summary class="list-none cursor-pointer flex items-center justify-between">
-        <h2 class="font-extrabold text-sm uppercase tracking-widest text-slate-300 flex items-center space-x-2">
-          <span>📋</span> <span><span id="rulesSeasonYear">2026</span> Scoring Rules</span>
-        </h2>
-        <span class="text-slate-400 text-xs transition-transform group-open:rotate-180">▾</span>
-      </summary>
-      <div class="mt-3 pt-3 border-t border-slate-800 space-y-2 text-xs">
-        <div class="flex justify-between"><span class="text-slate-300">Regular Season Win</span><span class="font-mono font-bold text-indigo-400">+2 pts</span></div>
-        <div class="flex justify-between"><span class="text-slate-300">Moneyline Underdog Upset Win</span><span class="font-mono font-bold text-amber-400">+1 pt</span></div>
-        <div class="flex justify-between"><span class="text-slate-300">Conference Championship Appearance</span><span class="font-mono font-bold text-indigo-400">+2 pts</span></div>
-        <div class="flex justify-between"><span class="text-slate-300">Conference Championship Win</span><span class="font-mono font-bold text-indigo-400">+3 pts</span></div>
-        <div class="flex justify-between"><span class="text-slate-300">CFP Appearance (12-Team Field)</span><span class="font-mono font-bold text-indigo-400">+4 pts</span></div>
-        <div class="flex justify-between"><span class="text-slate-300">CFP 1st Round Win or Bye</span><span class="font-mono font-bold text-indigo-400">+6 pts</span></div>
-        <div class="flex justify-between"><span class="text-slate-300">CFP 2nd Round (Quarterfinal) Win</span><span class="font-mono font-bold text-indigo-400">+8 pts</span></div>
-        <div class="flex justify-between"><span class="text-slate-300">CFP Semifinal Win</span><span class="font-mono font-bold text-indigo-400">+10 pts</span></div>
-        <div class="flex justify-between"><span class="text-slate-300">CFP National Champion</span><span class="font-mono font-bold text-emerald-400">+16 pts</span></div>
-      </div>
-    </details>
+    </div>
   </section>
 
   <!-- Tab 3: Weekly Analyst View -->
   <section id="analystView" class="hidden max-w-xl mx-auto px-4 mt-4 space-y-4">
-    <!-- Web Push Alerts Card -->
-    <div id="pushAlertCard" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-3.5 flex items-center justify-between gap-3">
+    <!-- Web Push Alerts Card (Auto-hides when active or dismissed) -->
+    <div id="pushAlertCard" class="hidden bg-slate-900 border border-slate-800 rounded-2xl p-3.5 flex items-center justify-between gap-2">
       <div class="flex items-center space-x-2.5 min-w-0">
-        <span class="text-lg shrink-0">🔔</span>
+        <span class="text-lg shrink-0" aria-hidden="true">🔔</span>
         <div class="min-w-0">
           <div class="text-xs font-extrabold uppercase tracking-wider text-slate-200">Weekly Analyst Alerts</div>
           <div id="pushStatusText" class="text-[11px] text-slate-400 truncate">Sunday recaps &amp; Friday previews</div>
         </div>
       </div>
-      <button onclick="toggleAnalystPush()" id="pushToggleBtn" class="shrink-0 h-9 px-3.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white transition active:scale-95">Enable</button>
+      <div class="flex items-center space-x-1.5 shrink-0">
+        <button type="button" onclick="toggleAnalystPush()" id="pushToggleBtn" class="h-9 px-3.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white transition active:scale-95">Enable</button>
+        <button type="button" onclick="dismissPushBanner()" aria-label="Dismiss alerts banner" class="h-9 w-9 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white text-xs font-bold flex items-center justify-center transition active:scale-95">✕</button>
+      </div>
     </div>
 
-    <!-- Week Flipper (44px touch target) -->
-    <div class="relative">
-      <select id="analystWeekDropdown" onchange="selectBriefWeek(this.value)" aria-label="Select analyst week" class="w-full h-11 bg-slate-800 text-slate-100 font-semibold text-[15px] pl-3.5 pr-8 rounded-xl border border-slate-700 outline-none focus:ring-2 focus:ring-indigo-500 appearance-none">
-        <option value="1">Week 1</option><option value="2">Week 2</option><option value="3">Week 3</option>
-        <option value="4">Week 4</option><option value="5">Week 5</option><option value="6">Week 6</option>
-        <option value="7">Week 7</option><option value="8">Week 8</option><option value="9">Week 9</option>
-        <option value="10">Week 10</option><option value="11">Week 11</option><option value="12">Week 12</option>
-        <option value="13" selected>Week 13</option><option value="14">Wk 14 • Conf</option>
-        <option value="post">Postseason</option>
-      </select>
-      <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs">▾</span>
+    <!-- Drop Stepper + Selector (44px touch targets) -->
+    <div class="flex items-center gap-1.5">
+      <button type="button" id="analystPrevBtn" onclick="stepAnalystBrief(1)" aria-label="Older brief" class="h-11 w-11 shrink-0 bg-slate-800 hover:bg-slate-700 disabled:opacity-35 disabled:pointer-events-none text-slate-200 rounded-xl border border-slate-700 flex items-center justify-center text-lg font-bold transition active:scale-95">‹</button>
+      <div class="relative flex-1 min-w-0">
+        <select id="analystWeekDropdown" onchange="selectBriefWeek(this.value)" aria-label="Select analyst edition" class="w-full h-11 bg-slate-800 text-slate-100 font-semibold text-base pl-3.5 pr-8 rounded-xl border border-slate-700 outline-none focus:ring-2 focus:ring-indigo-500 appearance-none">
+          <option value="13-recap" selected>Week 13 • Sunday Recap</option>
+        </select>
+        <span class="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs">▾</span>
+      </div>
+      <button type="button" id="analystNextBtn" onclick="stepAnalystBrief(-1)" aria-label="Newer brief" class="h-11 w-11 shrink-0 bg-slate-800 hover:bg-slate-700 disabled:opacity-35 disabled:pointer-events-none text-slate-200 rounded-xl border border-slate-700 flex items-center justify-center text-lg font-bold transition active:scale-95">›</button>
     </div>
 
     <div id="analystBody" class="space-y-4">
@@ -254,16 +293,22 @@
   <!-- Fixed Bottom Navigation Bar (3 Full-Page Tabs) -->
   <nav aria-label="Main navigation" class="fixed bottom-0 inset-x-0 z-40 bg-slate-900/95 backdrop-blur-md border-t border-slate-800 pb-[env(safe-area-inset-bottom)]">
     <div class="max-w-xl mx-auto grid grid-cols-3 h-16">
-      <button onclick="switchTab('games')" id="navGames" class="flex flex-col items-center justify-center space-y-0.5 text-indigo-400 font-bold text-xs transition active:scale-95">
-        <span class="text-xl leading-none">🏈</span>
+      <button type="button" onclick="switchTab('games')" id="navGames" aria-current="page" class="relative flex flex-col items-center justify-center space-y-1 text-indigo-400 font-bold text-xs transition active:scale-95">
+        <div class="relative">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M8 12h8M10 9v6M14 9v6"/></svg>
+          <span id="navLiveBadge" class="hidden absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-emerald-500 text-slate-950 font-mono text-[10px] font-black flex items-center justify-center">0</span>
+        </div>
         <span>Games</span>
       </button>
-      <button onclick="switchTab('standings')" id="navStandings" class="flex flex-col items-center justify-center space-y-0.5 text-slate-400 font-semibold text-xs transition active:scale-95">
-        <span class="text-xl leading-none">🏆</span>
+      <button type="button" onclick="switchTab('standings')" id="navStandings" class="relative flex flex-col items-center justify-center space-y-1 text-slate-400 font-semibold text-xs transition active:scale-95">
+        <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6"/><path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18"/><path d="M4 22h16"/><path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22"/><path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22"/><path d="M18 2H6v7a6 6 0 0 0 12 0V2Z"/></svg>
         <span>Standings</span>
       </button>
-      <button onclick="switchTab('analyst')" id="navAnalyst" class="flex flex-col items-center justify-center space-y-0.5 text-slate-400 font-semibold text-xs transition active:scale-95">
-        <span class="text-xl leading-none">🎙️</span>
+      <button type="button" onclick="switchTab('analyst')" id="navAnalyst" class="relative flex flex-col items-center justify-center space-y-1 text-slate-400 font-semibold text-xs transition active:scale-95">
+        <div class="relative">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="22"/></svg>
+          <span id="navAnalystDot" class="hidden absolute -top-0.5 -right-1.5 w-2.5 h-2.5 rounded-full bg-amber-400 ring-2 ring-slate-900"></span>
+        </div>
         <span>Analyst</span>
       </button>
     </div>
@@ -288,8 +333,30 @@
         .catch(onFailure);
     }
 
+    const WEEK_ORDER = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 'post'];
+    const REFRESH_ICON_SVG = '<svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></svg>';
+    const MANAGER_THEME = {
+      ALEX: { hex: '#38bdf8', text: 'text-sky-300', bg: 'bg-sky-950/80', border: 'border-sky-700/70', dot: 'bg-sky-400', chipActive: 'bg-sky-950/90 border-sky-400 text-sky-200 shadow-sm' },
+      KYLE: { hex: '#34d399', text: 'text-emerald-300', bg: 'bg-emerald-950/80', border: 'border-emerald-700/70', dot: 'bg-emerald-400', chipActive: 'bg-emerald-950/90 border-emerald-400 text-emerald-200 shadow-sm' },
+      JOSH: { hex: '#a78bfa', text: 'text-violet-300', bg: 'bg-violet-950/80', border: 'border-violet-700/70', dot: 'bg-violet-400', chipActive: 'bg-violet-950/90 border-violet-400 text-violet-200 shadow-sm' },
+      MATT: { hex: '#fbbf24', text: 'text-amber-300', bg: 'bg-amber-950/80', border: 'border-amber-700/70', dot: 'bg-amber-400', chipActive: 'bg-amber-950/90 border-amber-400 text-amber-200 shadow-sm' }
+    };
+
+    function getManagerTheme_(name) {
+      const key = String(name || '').trim().toUpperCase();
+      return MANAGER_THEME[key] || { hex: '#818cf8', text: 'text-indigo-300', bg: 'bg-indigo-950/80', border: 'border-indigo-800', dot: 'bg-indigo-400', chipActive: 'bg-indigo-950/90 border-indigo-400 text-indigo-200 shadow-sm' };
+    }
+
+    function managerBadgeHtml_(name, extraCls = '') {
+      if (!name) return '';
+      const t = getManagerTheme_(name);
+      return `<span class="text-[10px] font-extrabold ${t.bg} ${t.text} px-1.5 py-0.5 rounded border ${t.border} ${extraCls}">${escapeHtml_(name)}</span>`;
+    }
+
     let appState = {
       activeTab: 'games',
+      standingsSubTab: 'table',
+      myManager: (function() { try { return localStorage.getItem('ncaa_my_manager') || null; } catch (e) { return null; } })(),
       savedGamesScrollY: 0,
       seasonYear: null,
       currentWeek: null,
@@ -320,6 +387,12 @@
       document.body.classList.toggle('overflow-hidden', modalOpen);
     }
 
+    function setHeaderCollapsed_(collapsed) {
+      const el = document.getElementById('gamesHeaderControls');
+      if (!el || appState.activeTab !== 'games') return;
+      el.classList.toggle('header-controls-collapsed', !!collapsed);
+    }
+
     function switchTab(tab) {
       if (tab === appState.activeTab) return;
       if (appState.activeTab === 'games') {
@@ -333,14 +406,25 @@
 
       document.getElementById('gamesView').classList.toggle('hidden', !isGames);
       document.getElementById('gamesHeaderControls').classList.toggle('hidden', !isGames);
+      if (isGames) setHeaderCollapsed_(false);
       document.getElementById('standingsView').classList.toggle('hidden', !isStandings);
       document.getElementById('analystView').classList.toggle('hidden', !isAnalyst);
 
-      const activeCls = "flex flex-col items-center justify-center space-y-0.5 text-indigo-400 font-bold text-xs transition active:scale-95";
-      const idleCls = "flex flex-col items-center justify-center space-y-0.5 text-slate-400 font-semibold text-xs transition active:scale-95";
-      document.getElementById('navGames').className = isGames ? activeCls : idleCls;
-      document.getElementById('navStandings').className = isStandings ? activeCls : idleCls;
-      document.getElementById('navAnalyst').className = isAnalyst ? activeCls : idleCls;
+      const activeCls = "relative flex flex-col items-center justify-center space-y-1 text-indigo-400 font-bold text-xs transition active:scale-95";
+      const idleCls = "relative flex flex-col items-center justify-center space-y-1 text-slate-400 font-semibold text-xs transition active:scale-95";
+      const navMap = { navGames: isGames, navStandings: isStandings, navAnalyst: isAnalyst };
+      Object.keys(navMap).forEach(id => {
+        const el = document.getElementById(id);
+        if (!el) return;
+        el.className = navMap[id] ? activeCls : idleCls;
+        if (navMap[id]) el.setAttribute('aria-current', 'page');
+        else el.removeAttribute('aria-current');
+      });
+
+      if (isAnalyst && appState.weeklyBriefs && appState.weeklyBriefs.length) {
+        try { localStorage.setItem('ncaa_last_read_brief', String(appState.weeklyBriefs[0].week)); } catch (e) {}
+        updateNavBadges_();
+      }
 
       if (isGames) {
         window.scrollTo({ top: appState.savedGamesScrollY, behavior: 'instant' });
@@ -349,9 +433,64 @@
       }
     }
 
+    function switchStandingsSubTab(subTab) {
+      appState.standingsSubTab = (subTab === 'odds') ? 'odds' : 'table';
+      const isTable = (appState.standingsSubTab === 'table');
+      const tableBtn = document.getElementById('standingsSubTabTable');
+      const oddsBtn = document.getElementById('standingsSubTabOdds');
+      const tablePanel = document.getElementById('standingsTablePanel');
+      const oddsPanel = document.getElementById('standingsOddsPanel');
+      if (tablePanel) tablePanel.classList.toggle('hidden', !isTable);
+      if (oddsPanel) oddsPanel.classList.toggle('hidden', isTable);
+      if (tableBtn) {
+        tableBtn.setAttribute('aria-selected', isTable ? 'true' : 'false');
+        tableBtn.className = isTable
+          ? 'min-h-[44px] px-3 rounded-xl text-xs font-bold bg-indigo-600 text-white shadow-sm flex items-center justify-center space-x-1.5 transition'
+          : 'min-h-[44px] px-3 rounded-xl text-xs font-semibold text-slate-400 hover:text-slate-200 flex items-center justify-center space-x-1.5 transition';
+      }
+      if (oddsBtn) {
+        oddsBtn.setAttribute('aria-selected', !isTable ? 'true' : 'false');
+        oddsBtn.className = !isTable
+          ? 'min-h-[44px] px-3 rounded-xl text-xs font-bold bg-indigo-600 text-white shadow-sm flex items-center justify-center space-x-1.5 transition'
+          : 'min-h-[44px] px-3 rounded-xl text-xs font-semibold text-slate-400 hover:text-slate-200 flex items-center justify-center space-x-1.5 transition';
+      }
+    }
+
+    function toggleScoringRules() {
+      const panel = document.getElementById('scoringRulesPanel');
+      const btn = document.getElementById('rulesToggleBtn');
+      if (!panel || !btn) return;
+      const hidden = panel.classList.toggle('hidden');
+      btn.setAttribute('aria-expanded', hidden ? 'false' : 'true');
+    }
+
+    function togglePinMyManager(mgrName) {
+      const key = String(mgrName || '').toUpperCase();
+      appState.myManager = (appState.myManager === key) ? null : key;
+      try {
+        if (appState.myManager) localStorage.setItem('ncaa_my_manager', appState.myManager);
+        else localStorage.removeItem('ncaa_my_manager');
+      } catch (e) {}
+      renderManagerPulseStrip();
+      renderLeaderboard();
+      renderCards();
+    }
+
     function selectBriefWeek(wk) {
       appState.selectedBriefWeek = String(wk);
       renderAnalyst();
+    }
+
+    function stepAnalystBrief(delta) {
+      const briefs = appState.weeklyBriefs || [];
+      if (!briefs.length) return;
+      const curIdx = briefs.findIndex(b => String(b.week) === String(appState.selectedBriefWeek));
+      const baseIdx = curIdx === -1 ? 0 : curIdx;
+      const nextIdx = Math.min(briefs.length - 1, Math.max(0, baseIdx + delta));
+      if (nextIdx !== baseIdx) {
+        appState.selectedBriefWeek = String(briefs[nextIdx].week);
+        renderAnalyst();
+      }
     }
 
     function toggleManagerExpand(mgrName) {
@@ -393,8 +532,16 @@
       }
     }
 
+    function stepWeek(delta) {
+      const curIdx = WEEK_ORDER.indexOf(appState.currentWeek);
+      if (curIdx === -1) return;
+      const nextIdx = Math.min(WEEK_ORDER.length - 1, Math.max(0, curIdx + delta));
+      if (nextIdx !== curIdx) changeWeek(WEEK_ORDER[nextIdx]);
+    }
+
     function changeWeek(wk) {
       appState.currentWeek = (wk === 'post') ? 'post' : parseInt(wk, 10);
+      setHeaderCollapsed_(false);
       const hasCachedWeek = Array.isArray(appState.allWeeks[appState.currentWeek]);
       appState.games = hasCachedWeek ? appState.allWeeks[appState.currentWeek] : [];
       updateHeaderCounts();
@@ -413,21 +560,84 @@
       else if (typeof onDone === 'function') onDone(false);
     }
 
+    function updateNavBadges_() {
+      const liveBadge = document.getElementById('navLiveBadge');
+      if (liveBadge) {
+        const uniqueLive = new Set((appState.games || []).filter(g => g.gameState === 'in').map(getGameKey));
+        if (uniqueLive.size > 0) {
+          liveBadge.textContent = String(uniqueLive.size);
+          liveBadge.classList.remove('hidden');
+        } else {
+          liveBadge.classList.add('hidden');
+        }
+      }
+
+      const analystDot = document.getElementById('navAnalystDot');
+      if (analystDot) {
+        const latestWk = (appState.weeklyBriefs && appState.weeklyBriefs.length) ? String(appState.weeklyBriefs[0].week) : null;
+        let lastRead = null;
+        try { lastRead = localStorage.getItem('ncaa_last_read_brief'); } catch (e) {}
+        const hasUnread = !!latestWk && latestWk !== lastRead && appState.activeTab !== 'analyst';
+        analystDot.classList.toggle('hidden', !hasUnread);
+      }
+    }
+
     function updateHeaderCounts() {
       const uniqueAll = new Set(appState.games.map(getGameKey));
       const uniqueLive = new Set(appState.games.filter(g => g.gameState === 'in').map(getGameKey));
-      document.getElementById('weekDropdown').value = String(appState.currentWeek);
+      const dd = document.getElementById('weekDropdown');
+      if (dd) dd.value = String(appState.currentWeek);
+
+      const curIdx = WEEK_ORDER.indexOf(appState.currentWeek);
+      const prevBtn = document.getElementById('weekPrevBtn');
+      const nextBtn = document.getElementById('weekNextBtn');
+      if (prevBtn) prevBtn.disabled = curIdx <= 0;
+      if (nextBtn) nextBtn.disabled = curIdx === -1 || curIdx >= WEEK_ORDER.length - 1;
+
       const weekLabel = appState.currentWeek === 'post'
         ? 'Postseason'
         : (appState.currentWeek === 14 ? 'Wk 14 • Conf' : `Wk ${appState.currentWeek}`);
       document.getElementById('subHeader').innerText = `${weekLabel} • ${uniqueAll.size} Games`;
       document.getElementById('countLive').innerText = uniqueLive.size;
+      updateNavBadges_();
+    }
+
+    function renderManagerPulseStrip() {
+      const strip = document.getElementById('managerPulseStrip');
+      if (!strip) return;
+      const sorted = [...(appState.standings || [])].sort((a, b) => b.totalPoints - a.totalPoints || b.regWins - a.regWins);
+      const isAll = (appState.selectedManager === 'ALL');
+
+      const allChip = `
+        <button type="button" onclick="setManagerFilter('ALL')" class="h-9 px-3 shrink-0 rounded-xl text-xs font-bold border transition active:scale-95 ${isAll ? 'bg-indigo-600 border-indigo-500 text-white shadow-sm' : 'bg-slate-800/90 border-slate-700 text-slate-300 hover:text-white'}">All</button>
+      `;
+
+      const mgrChips = sorted.map(m => {
+        const key = String(m.name || '').toUpperCase();
+        const active = (appState.selectedManager === key);
+        const t = getManagerTheme_(key);
+        const isMine = (appState.myManager === key);
+        const cls = active
+          ? t.chipActive
+          : 'bg-slate-800/80 border-slate-700/90 text-slate-300 hover:border-slate-600';
+        return `
+          <button type="button" onclick="setManagerFilter('${key === appState.selectedManager ? 'ALL' : key}')" class="h-9 px-2.5 shrink-0 rounded-xl text-xs font-bold border flex items-center space-x-1.5 transition active:scale-95 ${cls}">
+            <span class="w-2 h-2 rounded-full ${t.dot} shrink-0"></span>
+            <span>${escapeHtml_(m.name)}</span>
+            ${isMine ? '<span class="text-amber-300 text-[10px]" aria-label="Pinned team">★</span>' : ''}
+            <span class="font-mono text-[11px] opacity-85">${m.totalPoints}</span>
+            ${m.liveBoosts ? '<span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse-fast shrink-0"></span>' : ''}
+          </button>
+        `;
+      }).join('');
+
+      strip.innerHTML = allChip + mgrChips;
     }
 
     function setManagerFilter(mgr) {
       appState.selectedManager = mgr;
-      const dd = document.getElementById('managerDropdown');
-      if (dd) dd.value = mgr;
+      setHeaderCollapsed_(false);
+      renderManagerPulseStrip();
       renderCards();
     }
 
@@ -479,9 +689,11 @@
       else if (data.serverTime && !appState.lastSyncAt) updateSyncTimestamp(data.serverTime);
 
       updateHeaderCounts();
+      renderManagerPulseStrip();
       renderLeaderboard();
       renderAnalyst();
       renderCards();
+      updateNavBadges_();
     }
 
     function bootstrapData() {
@@ -523,7 +735,7 @@
         'getLazyLiveWeekUpdate',
         targetWeek,
         data => {
-          if (manual) btn.innerText = '🔄';
+          if (manual) btn.innerHTML = REFRESH_ICON_SVG;
           document.getElementById('syncDot').className = "w-2 h-2 rounded-full bg-emerald-500 animate-pulse-fast shrink-0";
 
           if (data && data.success) {
@@ -554,39 +766,177 @@
           if (typeof onDone === 'function') onDone(true);
         },
         () => {
-          if (manual) btn.innerText = '🔄';
+          if (manual) btn.innerHTML = REFRESH_ICON_SVG;
           document.getElementById('syncDot').className = "w-2 h-2 rounded-full bg-emerald-500 animate-pulse-fast shrink-0";
           if (typeof onDone === 'function') onDone(false);
         }
       );
     }
 
+    function renderPointsRaceChart_() {
+      const container = document.getElementById('pointsRaceChart');
+      const rangeEl = document.getElementById('pointsRaceRange');
+      if (!container) return;
+
+      const mgrNames = ['ALEX', 'KYLE', 'JOSH', 'MATT'];
+      const numericWeeks = Object.keys(appState.allWeeks || {})
+        .filter(k => k !== 'post' && !isNaN(parseInt(k, 10)))
+        .map(k => parseInt(k, 10))
+        .sort((a, b) => a - b);
+
+      const activeWeeks = numericWeeks.filter(w =>
+        (appState.allWeeks[w] || []).some(g => g.gameState === 'post' || g.gameState === 'in')
+      );
+
+      if (activeWeeks.length < 2) {
+        if (rangeEl) rangeEl.textContent = '';
+        container.innerHTML = '<div class="py-6 text-center text-xs text-slate-400">Chart unlocks once 2+ weeks of games are completed.</div>';
+        return;
+      }
+
+      const cum = { ALEX: 0, KYLE: 0, JOSH: 0, MATT: 0 };
+      const series = [];
+      activeWeeks.forEach(w => {
+        (appState.allWeeks[w] || []).forEach(g => {
+          if (g.gameState !== 'post' && g.gameState !== 'in') return;
+          const m = String(g.manager || '').toUpperCase();
+          if (cum[m] === undefined) return;
+          if (g.teamScore > g.oppScore) {
+            cum[m] += 2 + (g.isUnderdog ? 1 : 0);
+          }
+        });
+        series.push({ label: `Wk ${w}`, ALEX: cum.ALEX, KYLE: cum.KYLE, JOSH: cum.JOSH, MATT: cum.MATT });
+      });
+
+      const hasPost = (appState.standings || []).some(m => (m.postPoints || 0) > 0);
+      if (hasPost) {
+        const postPt = { label: 'Post' };
+        (appState.standings || []).forEach(m => {
+          const k = String(m.name || '').toUpperCase();
+          postPt[k] = m.totalPoints;
+        });
+        mgrNames.forEach(k => { if (postPt[k] === undefined) postPt[k] = cum[k]; });
+        series.push(postPt);
+      }
+
+      if (rangeEl) rangeEl.textContent = `${series[0].label} – ${series[series.length - 1].label}`;
+
+      let maxY = 10;
+      series.forEach(pt => mgrNames.forEach(m => { if (pt[m] > maxY) maxY = pt[m]; }));
+      maxY = Math.ceil(maxY / 20) * 20;
+
+      const W = 340, H = 148;
+      const padL = 28, padR = 10, padT = 10, padB = 22;
+      const plotW = W - padL - padR;
+      const plotH = H - padT - padB;
+      const xPos = (i) => padL + (series.length === 1 ? plotW / 2 : (i / (series.length - 1)) * plotW);
+      const yPos = (v) => padT + plotH - (v / maxY) * plotH;
+
+      const gridValues = [0, Math.round(maxY / 2), maxY];
+      const gridSvg = gridValues.map(gv => {
+        const y = yPos(gv).toFixed(1);
+        return `
+          <line x1="${padL}" y1="${y}" x2="${W - padR}" y2="${y}" stroke="#1e293b" stroke-dasharray="3 3" stroke-width="1"/>
+          <text x="${padL - 5}" y="${Number(y) + 3}" text-anchor="end" fill="#94a3b8" font-size="9" font-family="ui-monospace,monospace">${gv}</text>
+        `;
+      }).join('');
+
+      const midIdx = Math.floor((series.length - 1) / 2);
+      const xLabelsIdx = Array.from(new Set([0, midIdx, series.length - 1]));
+      const xAxisSvg = xLabelsIdx.map(i => `
+        <text x="${xPos(i).toFixed(1)}" y="${H - 5}" text-anchor="${i === 0 ? 'start' : (i === series.length - 1 ? 'end' : 'middle')}" fill="#94a3b8" font-size="9" font-family="ui-monospace,monospace">${escapeHtml_(series[i].label)}</text>
+      `).join('');
+
+      const linesSvg = mgrNames.map(m => {
+        const hex = MANAGER_THEME[m].hex;
+        const ptsAttr = series.map((pt, i) => `${xPos(i).toFixed(1)},${yPos(pt[m]).toFixed(1)}`).join(' ');
+        const last = series[series.length - 1];
+        const lx = xPos(series.length - 1).toFixed(1);
+        const ly = yPos(last[m]).toFixed(1);
+        const isHighlighted = !appState.myManager || appState.myManager === m;
+        return `
+          <polyline fill="none" stroke="${hex}" stroke-width="${isHighlighted ? 2.5 : 1.75}" stroke-opacity="${isHighlighted ? 0.95 : 0.45}" stroke-linecap="round" stroke-linejoin="round" points="${ptsAttr}"/>
+          <circle cx="${lx}" cy="${ly}" r="${isHighlighted ? 3.5 : 2.5}" fill="${hex}" stroke="#0f172a" stroke-width="1.2"/>
+        `;
+      }).join('');
+
+      const latestPt = series[series.length - 1];
+      const legendSorted = [...mgrNames].sort((a, b) => latestPt[b] - latestPt[a]);
+      const legendHtml = legendSorted.map(m => {
+        const t = MANAGER_THEME[m];
+        return `
+          <div class="flex items-center space-x-1.5 bg-slate-950/70 border border-slate-800 px-2.5 py-1 rounded-xl text-xs">
+            <span class="w-2.5 h-2.5 rounded-full ${t.dot} shrink-0"></span>
+            <span class="font-bold text-slate-200">${m}</span>
+            <span class="font-mono font-bold text-slate-400">${latestPt[m]}</span>
+          </div>
+        `;
+      }).join('');
+
+      container.innerHTML = `
+        <svg viewBox="0 0 ${W} ${H}" class="w-full h-auto overflow-visible" role="img" aria-label="Cumulative fantasy points race chart">
+          ${gridSvg}
+          ${xAxisSvg}
+          ${linesSvg}
+        </svg>
+        <div class="flex flex-wrap gap-2 pt-1">${legendHtml}</div>
+      `;
+    }
+
     function renderLeaderboard() {
       const tbody = document.getElementById('leaderboardBody');
       const sorted = [...appState.standings].sort((a, b) => b.totalPoints - a.totalPoints || b.regWins - a.regWins);
       const leaderPts = sorted.length ? sorted[0].totalPoints : 0;
+      const tiedLeaderCount = sorted.filter(x => x.totalPoints === leaderPts).length;
 
-      tbody.innerHTML = sorted.map((m, idx) => {
+      tbody.innerHTML = sorted.map(m => {
+        const key = String(m.name || '').toUpperCase();
+        const tTheme = getManagerTheme_(key);
         const isExpanded = appState.expandedManager === m.name;
+        const isMine = appState.myManager === key;
         const teams = Array.isArray(m.teams) ? m.teams : [];
         const totalGames = (m.regWins || 0) + (m.regLosses || 0);
         const winPct = totalGames > 0 ? Math.round((m.regWins / totalGames) * 100) : 0;
+
+        const higherCount = sorted.filter(x => x.totalPoints > m.totalPoints).length;
+        const sameCount = sorted.filter(x => x.totalPoints === m.totalPoints).length;
+        const rankNum = higherCount + 1;
+        const rankLabel = sameCount > 1 ? `T-${rankNum}` : `#${rankNum}`;
+
         const behind = leaderPts - m.totalPoints;
-        const behindText = idx === 0 ? 'Leader' : `-${behind} pts`;
+        const behindText = behind === 0 ? (tiedLeaderCount > 1 ? 'Tied 1st' : 'Leader') : `-${behind} pts`;
+
+        const winPts = (m.regWins || 0) * 2;
+        const upsetPts = m.upsets || 0;
+        const postPts = m.postPoints || 0;
+        const maxScale = Math.max(leaderPts, winPts + upsetPts + postPts, 1);
+        const wPct = ((winPts / maxScale) * 100).toFixed(1);
+        const uPct = ((upsetPts / maxScale) * 100).toFixed(1);
+        const pPct = ((postPts / maxScale) * 100).toFixed(1);
+
         return `
-        <tr onclick="toggleManagerExpand('${m.name}')" class="hover:bg-slate-800/40 active:bg-slate-800/70 transition cursor-pointer select-none">
-          <td class="py-3.5 pr-2">
+        <tr onclick="toggleManagerExpand('${m.name}')" aria-expanded="${isExpanded ? 'true' : 'false'}" class="hover:bg-slate-800/40 active:bg-slate-800/70 transition cursor-pointer select-none">
+          <td class="py-3.5 pr-3">
             <div class="flex items-center space-x-2">
-              <span class="text-slate-500 text-xs w-4 shrink-0">#${idx + 1}</span>
+              <span class="text-slate-400 text-xs w-7 shrink-0 font-bold">${rankLabel}</span>
+              <span class="w-2 h-2 rounded-full ${tTheme.dot} shrink-0"></span>
               <span class="text-white font-bold text-sm font-sans">${m.name}</span>
-              ${m.liveBoosts ? `<span class="bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 text-[9px] font-black px-1.5 py-0.5 rounded animate-pulse-fast font-sans">LIVE</span>` : ''}
-              <span class="text-slate-500 text-xs transition-transform ${isExpanded ? 'rotate-180' : ''}">▾</span>
+              ${isMine ? '<span class="text-amber-300 text-xs" title="My Team">★</span>' : ''}
+              ${m.liveBoosts ? `<span class="bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 text-[10px] font-black px-1.5 py-0.5 rounded animate-pulse-fast font-sans">LIVE</span>` : ''}
+              <span class="text-slate-400 text-xs transition-transform ${isExpanded ? 'rotate-180' : ''}">▾</span>
             </div>
-            <div class="text-[11px] font-sans pl-6 mt-0.5 flex items-center space-x-2 text-slate-500">
-              <span class="${idx === 0 ? 'text-emerald-400/90 font-semibold' : ''}">${behindText}</span>
+            <div class="text-[11px] font-sans pl-9 mt-0.5 flex items-center space-x-2 text-slate-400">
+              <span class="${behind === 0 ? 'text-emerald-400 font-semibold' : ''}">${behindText}</span>
               <span>•</span>
               <span>${winPct}% win</span>
-              ${m.postPoints > 0 ? `<span>•</span><span class="text-amber-400 font-semibold">Post +${m.postPoints}</span>` : ''}
+              ${m.postPoints > 0 ? `<span>•</span><span class="text-emerald-400 font-semibold">Post +${m.postPoints}</span>` : ''}
+            </div>
+            <div class="pl-9 mt-2">
+              <div class="h-1.5 w-full bg-slate-800/90 rounded-full overflow-hidden flex">
+                ${winPts > 0 ? `<div class="h-full bg-indigo-500" style="width:${wPct}%"></div>` : ''}
+                ${upsetPts > 0 ? `<div class="h-full bg-amber-400" style="width:${uPct}%"></div>` : ''}
+                ${postPts > 0 ? `<div class="h-full bg-emerald-400" style="width:${pPct}%"></div>` : ''}
+              </div>
             </div>
           </td>
           <td class="py-3.5 text-center text-slate-200 font-bold text-xs whitespace-nowrap">${m.regWins}-${m.regLosses || 0}</td>
@@ -595,7 +945,11 @@
         </tr>
         ${isExpanded && teams.length ? `
         <tr class="bg-slate-950/60">
-          <td colspan="4" class="px-3 py-2.5">
+          <td colspan="4" class="px-3 py-3">
+            <div class="flex items-center justify-between pb-2.5 mb-2 border-b border-slate-800/80">
+              <span class="text-[11px] font-sans font-semibold text-slate-400">Pts Breakdown: ${winPts}W + ${upsetPts}🔥${postPts ? ` + ${postPts}P` : ''}</span>
+              <button type="button" onclick="event.stopPropagation(); togglePinMyManager('${m.name}')" class="h-8 px-2.5 rounded-lg text-[11px] font-sans font-bold border transition active:scale-95 ${isMine ? 'bg-amber-500/20 border-amber-400/60 text-amber-300' : 'bg-slate-900 border-slate-700 text-slate-300 hover:text-white'}">${isMine ? '★ My Team' : '☆ Pin as My Team'}</button>
+            </div>
             <div class="space-y-2">
               ${teams.map(t => `
                 <div class="py-1.5 border-b border-slate-800/50 last:border-0">
@@ -612,9 +966,9 @@
                   </div>
                   <div class="flex items-center justify-between mt-1">
                     <div class="flex items-center space-x-1">
-                      ${(t.form || []).map(res => `<span class="w-4 h-4 rounded text-[9px] font-black flex items-center justify-center ${res === 'W' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-rose-500/15 text-rose-400 border border-rose-500/30'}">${res}</span>`).join('')}
+                      ${(t.form || []).map(res => `<span class="w-4 h-4 rounded text-[10px] font-black flex items-center justify-center ${res === 'W' ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-rose-500/15 text-rose-400 border border-rose-500/30'}">${res}</span>`).join('')}
                     </div>
-                    ${(t.postBadges && t.postBadges.length) ? `<div class="flex flex-wrap gap-1 justify-end">${t.postBadges.map(b => `<span class="text-[9px] font-sans font-bold bg-amber-500/15 text-amber-300 px-1.5 py-0.5 rounded border border-amber-500/30">${b}</span>`).join('')}</div>` : ''}
+                    ${(t.postBadges && t.postBadges.length) ? `<div class="flex flex-wrap gap-1 justify-end">${t.postBadges.map(b => `<span class="text-[10px] font-sans font-bold bg-amber-500/15 text-amber-300 px-1.5 py-0.5 rounded border border-amber-500/30">${b}</span>`).join('')}</div>` : ''}
                   </div>
                 </div>
               `).join('')}
@@ -623,6 +977,8 @@
         </tr>` : ''}
       `;
       }).join('');
+
+      renderPointsRaceChart_();
 
       // Render Top Drafted Teams (Season MVPs)
       const topEl = document.getElementById('topTeamsList');
@@ -636,18 +992,18 @@
         topEl.innerHTML = top5.length ? top5.map((t, i) => `
           <div class="py-2.5 flex items-center justify-between text-xs">
             <div class="flex items-center space-x-2.5 min-w-0 pr-2">
-              <span class="text-slate-500 font-mono text-xs w-4 shrink-0">#${i + 1}</span>
+              <span class="text-slate-400 font-mono text-xs w-5 shrink-0">#${i + 1}</span>
               <div class="min-w-0">
                 <div class="flex items-center space-x-1.5">
                   <span class="font-bold text-slate-100 truncate">${t.name}</span>
-                  <span class="text-[10px] font-extrabold bg-indigo-950 text-indigo-300 px-1.5 py-0.5 rounded border border-indigo-800 shrink-0">${t.manager}</span>
+                  ${managerBadgeHtml_(t.manager, 'shrink-0')}
                 </div>
-                <div class="text-[11px] text-slate-500 font-mono mt-0.5">${t.regWins}-${t.regLosses}${t.upsets > 0 ? ` • ${t.upsets}🔥` : ''}${t.postPoints > 0 ? ` • Post +${t.postPoints}` : ''}</div>
+                <div class="text-[11px] text-slate-400 font-mono mt-0.5">${t.regWins}-${t.regLosses}${t.upsets > 0 ? ` • ${t.upsets}🔥` : ''}${t.postPoints > 0 ? ` • Post +${t.postPoints}` : ''}</div>
               </div>
             </div>
             <span class="font-mono font-black text-indigo-400 text-base shrink-0">${t.totalPoints}</span>
           </div>
-        `).join('') : '<div class="py-4 text-center text-xs text-slate-500">No team stats yet.</div>';
+        `).join('') : '<div class="py-4 text-center text-xs text-slate-400">No team stats yet.</div>';
       }
 
       // Render Auditable Upset Bonus Log
@@ -660,18 +1016,18 @@
           <div class="py-2.5 flex items-center justify-between gap-2 text-xs">
             <div class="min-w-0">
               <div class="flex items-center space-x-1.5 flex-wrap">
-                <span class="text-[10px] font-mono font-bold text-slate-400 bg-slate-800 px-1.5 py-0.5 rounded">Wk ${u.week}</span>
+                <span class="text-[11px] font-mono font-bold text-slate-300 bg-slate-800 px-1.5 py-0.5 rounded">Wk ${u.week}</span>
                 <span class="font-bold text-white">${u.team}</span>
-                <span class="text-[10px] font-extrabold bg-indigo-950 text-indigo-300 px-1.5 py-0.5 rounded border border-indigo-800">${u.manager}</span>
+                ${managerBadgeHtml_(u.manager)}
               </div>
               <div class="text-[11px] text-slate-400 mt-1">def. ${u.opponent}${u.score ? ` <span class="font-mono text-emerald-400 font-semibold">(${u.score})</span>` : ''}</div>
             </div>
             <div class="text-right shrink-0 font-mono">
               <div class="text-amber-400 font-bold text-xs">+1 pt</div>
-              ${(u.spread || u.ml) ? `<div class="text-[10px] text-slate-500">${u.spread || ''}${u.ml ? ` (${u.ml})` : ''}</div>` : ''}
+              ${(u.spread || u.ml) ? `<div class="text-[11px] text-slate-400">${u.spread || ''}${u.ml ? ` (${u.ml})` : ''}</div>` : ''}
             </div>
           </div>
-        `).join('') : '<div class="py-4 text-center text-xs text-slate-500">No upset bonuses logged yet.</div>';
+        `).join('') : '<div class="py-4 text-center text-xs text-slate-400">No upset bonuses logged yet.</div>';
       }
 
       renderPredictions();
@@ -1188,7 +1544,13 @@
         dd.value = String(appState.selectedBriefWeek);
       }
 
-      const current = briefs.find(b => String(b.week) === String(appState.selectedBriefWeek));
+      const curBriefIdx = briefs.findIndex(b => String(b.week) === String(appState.selectedBriefWeek));
+      const aPrevBtn = document.getElementById('analystPrevBtn');
+      const aNextBtn = document.getElementById('analystNextBtn');
+      if (aPrevBtn) aPrevBtn.disabled = !briefs.length || curBriefIdx === -1 || curBriefIdx >= briefs.length - 1;
+      if (aNextBtn) aNextBtn.disabled = !briefs.length || curBriefIdx <= 0;
+
+      const current = curBriefIdx !== -1 ? briefs[curBriefIdx] : null;
       if (!current) {
         const wkName = formatBriefOptionLabel_(appState.selectedBriefWeek);
         body.innerHTML = `
@@ -1212,7 +1574,7 @@
       body.innerHTML = `
         <!-- Clean Broadcast Header & State of the Race -->
         <div class="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-lg space-y-3">
-          <div class="flex items-center justify-between text-[11px] font-mono text-slate-500">
+          <div class="flex items-center justify-between text-[11px] font-mono text-slate-400">
             <span class="font-bold ${isRecap ? 'text-amber-400' : 'text-indigo-400'} uppercase tracking-widest">${baseWkTitle} ${isRecap ? 'RECAP' : 'PREVIEW'}</span>
             ${current.generatedAt ? `<span>${current.generatedAt}</span>` : ''}
           </div>
@@ -1240,15 +1602,22 @@
             <span>${isRecap ? '📊' : '🔑'}</span><span>${isRecap ? 'Manager Grades &amp; Roasts' : 'Keys to the Week'}</span>
           </div>
           <div class="space-y-3">
-            ${keys.map(k => `
-              <div class="bg-slate-950/60 border border-slate-800/80 rounded-2xl p-3.5 space-y-1">
+            ${keys.map(k => {
+              const kt = getManagerTheme_(k.manager);
+              const isMine = appState.myManager === String(k.manager || '').toUpperCase();
+              return `
+              <div class="bg-slate-950/60 border ${isMine ? kt.border : 'border-slate-800/80'} rounded-2xl p-3.5 space-y-1.5">
                 <div class="flex items-center justify-between">
-                  <span class="font-black text-sm text-white">${k.manager}</span>
+                  <div class="flex items-center space-x-2">
+                    <span class="w-2 h-2 rounded-full ${kt.dot}"></span>
+                    <span class="font-black text-sm text-white">${k.manager}</span>
+                    ${isMine ? '<span class="text-amber-300 text-xs">★</span>' : ''}
+                  </div>
                   ${k.pts !== undefined ? `<span class="font-mono text-xs font-bold text-indigo-400">${k.pts} pts</span>` : ''}
                 </div>
                 <p class="text-xs text-slate-300 leading-relaxed">${k.key}</p>
-              </div>
-            `).join('')}
+              </div>`;
+            }).join('')}
           </div>
         </div>` : ''}
 
@@ -1264,7 +1633,7 @@
                 <div class="flex items-center justify-between gap-2">
                   <div class="flex items-center space-x-1.5 flex-wrap">
                     <span class="font-bold text-sm text-white">${u.team}</span>
-                    <span class="text-[10px] font-extrabold bg-indigo-950 text-indigo-300 px-1.5 py-0.5 rounded border border-indigo-800">${u.manager}</span>
+                    ${managerBadgeHtml_(u.manager)}
                     <span class="text-xs text-slate-400">vs ${u.opponent}</span>
                   </div>
                   ${u.line ? `<span class="font-mono text-[11px] font-bold text-amber-400 shrink-0">${u.line}</span>` : ''}
@@ -1322,7 +1691,12 @@
       const container = document.getElementById('cardsList');
       let list = appState.games;
 
-      if (appState.selectedManager !== 'ALL') list = list.filter(g => g.manager.toUpperCase() === appState.selectedManager);
+      if (appState.selectedManager !== 'ALL') {
+        list = list.filter(g =>
+          g.manager.toUpperCase() === appState.selectedManager ||
+          (g.oppManager && g.oppManager.toUpperCase() === appState.selectedManager)
+        );
+      }
       if (appState.selectedStatus === 'LIVE') list = list.filter(g => g.gameState === 'in');
       else if (appState.selectedStatus === 'FINAL') list = list.filter(g => g.gameState === 'post');
       else if (appState.selectedStatus === 'UPCOMING') list = list.filter(g => g.gameState === 'pre');
@@ -1366,64 +1740,106 @@
         const isUpsetInProgress = teamUpsetInProg || oppUpsetInProg;
         const isUpsetWon = teamUpsetWon || oppUpsetWon;
         const isH2H = !!g.oppManager;
+        const isMineInvolved = !!appState.myManager && (
+          String(g.manager || '').toUpperCase() === appState.myManager ||
+          (g.oppManager && String(g.oppManager).toUpperCase() === appState.myManager)
+        );
         const localKickoff = formatLocalKickoff(g.startTime, g.kickoffFormatted);
 
         let cardBg = 'bg-slate-900/90';
-        let cardBorder = 'border-slate-800';
+        let cardBorder = isMineInvolved ? 'border-slate-700 ring-1 ring-amber-400/20' : 'border-slate-800';
 
         if (isUpsetInProgress) cardBorder = 'border-amber-500 shadow-[0_0_15px_rgba(245,158,11,0.15)]';
         else if (isH2H) { cardBg = 'bg-fuchsia-950/10'; cardBorder = 'border-fuchsia-500/60 shadow-[0_0_15px_rgba(217,70,239,0.1)]'; }
 
+        let calloutPill = '';
+        if (isUpsetInProgress) {
+          calloutPill = `<span class="bg-amber-500 text-slate-950 font-black px-2 py-0.5 rounded-md text-[10px] animate-pulse-fast">🚨 UPSET: ${teamUpsetInProg ? g.team : g.opponent}</span>`;
+        } else if (isUpsetWon) {
+          calloutPill = `<span class="bg-amber-500/20 text-amber-300 font-bold px-2 py-0.5 rounded-md border border-amber-500/30 text-[10px]">🔥 +1 UPSET: ${teamUpsetWon ? g.team : g.opponent}</span>`;
+        } else if (isH2H) {
+          calloutPill = `<span class="bg-fuchsia-500/20 text-fuchsia-300 font-bold px-2 py-0.5 rounded-md border border-fuchsia-500/30 text-[10px]">⚔️ H2H</span>`;
+        }
+
+        let footerLeft = '';
+        let footerAction = 'Matchup ▸';
+        if (g.gameState === 'post') {
+          footerAction = 'Plays &amp; Video ▸';
+          if (isH2H) {
+            const teamPts = g.teamScore > g.oppScore ? (g.isUnderdog ? 3 : 2) : 0;
+            const oppPts = g.oppScore > g.teamScore ? (g.oppIsUnderdog ? 3 : 2) : 0;
+            footerLeft = `<span><span class="${teamPts ? 'text-emerald-400 font-bold' : 'text-slate-400'}">${escapeHtml_(g.manager)} +${teamPts}${teamUpsetWon ? ' 🔥' : ''}</span> <span class="text-slate-600">·</span> <span class="${oppPts ? 'text-emerald-400 font-bold' : 'text-slate-400'}">${escapeHtml_(g.oppManager)} +${oppPts}${oppUpsetWon ? ' 🔥' : ''}</span></span>`;
+          } else if (g.teamScore > g.oppScore) {
+            const pts = g.isUnderdog ? 3 : 2;
+            footerLeft = `<span class="text-emerald-400 font-bold">${escapeHtml_(g.manager)} +${pts} pt${pts === 1 ? '' : 's'}${teamUpsetWon ? ' 🔥 Upset' : ''}</span>`;
+          } else {
+            footerLeft = `<span class="text-slate-400">${escapeHtml_(g.manager)} 0 pts</span>`;
+          }
+        } else if (g.gameState === 'in') {
+          footerAction = 'Live Plays ▸';
+          if (g.teamScore > g.oppScore) {
+            const pts = g.isUnderdog ? 3 : 2;
+            footerLeft = `<span class="text-emerald-400 font-bold">On pace: +${pts}${g.isUnderdog ? ' 🔥' : ''}</span>`;
+          } else if (isH2H && g.oppScore > g.teamScore) {
+            const pts = g.oppIsUnderdog ? 3 : 2;
+            footerLeft = `<span class="text-emerald-400 font-bold">${escapeHtml_(g.oppManager)} +${pts}${g.oppIsUnderdog ? ' 🔥' : ''}</span>`;
+          } else {
+            footerLeft = `<span class="text-slate-400">${g.teamScore === g.oppScore ? 'Tied live' : 'Trailing'}</span>`;
+          }
+        } else {
+          const lineTxt = g.closeSpr || g.currentSpr || g.openSpr || 'Line TBD';
+          footerLeft = `<span><span class="text-slate-400 uppercase text-[10px]">Line:</span> <span class="text-slate-200 font-semibold">${escapeHtml_(lineTxt)}</span>${(g.isUnderdog || g.oppIsUnderdog) ? ' <span class="text-amber-400 font-bold">· ★ +1 Dog</span>' : ''}</span>`;
+        }
+
         return `
-        <div onclick="openGameModal(${idx})" class="${cardBg} border ${cardBorder} rounded-3xl p-5 shadow-lg relative overflow-hidden transition duration-300 active:scale-[0.99] cursor-pointer">
-          <div class="flex items-center justify-between text-xs pb-3 border-b border-slate-800 mb-3.5 gap-2">
-            <div class="flex items-center flex-wrap gap-1.5">
+        <div role="button" tabindex="0" onclick="openGameModal(${idx})" onkeydown="if(event.key==='Enter'||event.key===' '){event.preventDefault();openGameModal(${idx});}" class="${cardBg} border ${cardBorder} rounded-3xl p-5 shadow-lg relative overflow-hidden transition duration-200 active:scale-[0.99] cursor-pointer focus:outline-none focus:ring-2 focus:ring-indigo-500">
+          <div class="flex items-center justify-between text-xs pb-3 border-b border-slate-800/80 mb-3.5 gap-2">
+            <div class="flex items-center flex-wrap gap-1.5 min-w-0">
               ${g.gameState === 'in'
-                ? `<span class="inline-flex items-center bg-emerald-500/20 text-emerald-400 font-black px-2.5 py-1 rounded-md border border-emerald-500/30 text-[11px] shadow-sm tracking-wide"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 mr-1.5 animate-pulse-fast"></span>LIVE</span>`
-                : `<span class="font-semibold text-slate-400 text-xs bg-slate-800/50 px-2.5 py-1 rounded-md border border-slate-800/50">${g.gameState === 'pre' ? 'Upcoming' : (g.statusDetail && g.statusDetail !== 'TBD' ? g.statusDetail : 'Final')}</span>`
+                ? `<span class="inline-flex items-center bg-emerald-500/20 text-emerald-400 font-black px-2 py-0.5 rounded-md border border-emerald-500/30 text-[11px] tracking-wide"><span class="w-1.5 h-1.5 rounded-full bg-emerald-400 mr-1.5 animate-pulse-fast"></span>LIVE</span>`
+                : `<span class="font-semibold text-slate-300 text-[11px]">${g.gameState === 'pre' ? 'Upcoming' : (g.statusDetail && g.statusDetail !== 'TBD' ? g.statusDetail : 'Final')}</span>`
               }
-              ${g.bowlName ? `<span class="bg-amber-500/15 text-amber-300 font-bold px-2 py-0.5 rounded-md border border-amber-500/30 text-[10px]">🏆 ${g.bowlName}</span>` : ''}
-              ${g.tvBroadcast ? `<span class="bg-slate-800 text-indigo-300 font-black text-[10px] px-2 py-0.5 rounded border border-slate-700 tracking-wider uppercase">${g.tvBroadcast}</span>` : ''}
-              ${isH2H ? `<span class="bg-fuchsia-500/20 text-fuchsia-300 font-bold px-2.5 py-1 rounded-md border border-fuchsia-500/30 text-[10px] shadow-sm">⚔️ H2H</span>` : ''}
-              ${isUpsetInProgress ? `<span class="bg-amber-500 text-slate-950 font-black px-2.5 py-1 rounded-md text-[10px] animate-pulse-fast shadow-sm">🚨 UPSET: ${teamUpsetInProg ? g.team : g.opponent}</span>` : (isUpsetWon ? `<span class="bg-amber-500/20 text-amber-300 font-bold px-2.5 py-1 rounded-md border border-amber-500/30 text-[10px] shadow-sm">🔥 +1 UPSET: ${teamUpsetWon ? g.team : g.opponent}</span>` : '')}
+              ${g.tvBroadcast ? `<span class="text-indigo-300 font-bold text-[11px] uppercase">· ${escapeHtml_(g.tvBroadcast)}</span>` : ''}
+              ${g.bowlName ? `<span class="bg-amber-500/15 text-amber-300 font-bold px-2 py-0.5 rounded-md border border-amber-500/30 text-[10px]">🏆 ${escapeHtml_(g.bowlName)}</span>` : ''}
+              ${calloutPill}
             </div>
             <span class="text-[11px] font-mono text-slate-400 font-semibold shrink-0">${localKickoff || (g.gameState === 'post' ? 'Final' : '')}</span>
           </div>
 
           <div class="space-y-3">
             <div class="flex items-center justify-between">
-              <div class="flex items-center space-x-2.5">
-                ${g.teamLogo ? `<img src="${g.teamLogo}" class="w-6 h-6 object-contain">` : ''}
-                <div>
+              <div class="flex items-center space-x-2.5 min-w-0 pr-2">
+                ${g.teamLogo ? `<img src="${g.teamLogo}" alt="" class="w-7 h-7 object-contain shrink-0">` : ''}
+                <div class="min-w-0">
                   <div class="flex items-center space-x-1.5 flex-wrap">
                     ${g.teamRank ? `<span class="text-xs font-black text-amber-400">${g.teamRank}</span>` : ''}
                     <span class="font-black text-lg text-white tracking-tight leading-none">${g.team}</span>
-                    <span class="text-[10px] font-extrabold bg-indigo-950 text-indigo-300 px-1.5 py-0.5 rounded border border-indigo-800">${g.manager}</span>
-                    ${g.isUnderdog ? '<span class="text-[10px] font-bold text-amber-400 bg-amber-950/60 px-1.5 py-0.5 rounded border border-amber-800/80 shadow-sm">DOG</span>' : ''}
+                    ${managerBadgeHtml_(g.manager)}
+                    ${g.isUnderdog ? '<span class="text-[10px] font-bold text-amber-400 bg-amber-950/60 px-1.5 py-0.5 rounded border border-amber-800/80">DOG</span>' : ''}
                     ${g.hasPossession ? '<span class="text-xs animate-bounce" title="Has Ball">🏈</span>' : ''}
                   </div>
-                  ${g.teamRecord ? `<span class="text-[10px] text-slate-500 font-semibold block mt-0.5">${g.teamRecord}</span>` : ''}
+                  ${g.teamRecord ? `<span class="text-[11px] text-slate-400 font-semibold block mt-0.5">${g.teamRecord}</span>` : ''}
                 </div>
               </div>
-              <div class="font-mono text-2xl font-black ${g.gameState !== 'pre' ? (g.teamScore > g.oppScore ? 'text-emerald-400' : 'text-slate-300') : 'text-slate-600'}">${g.gameState !== 'pre' ? g.teamScore : '-'}</div>
+              <div class="font-mono text-2xl font-black shrink-0 ${g.gameState !== 'pre' ? (g.teamScore > g.oppScore ? 'text-emerald-400' : 'text-slate-300') : 'text-slate-500'}">${g.gameState !== 'pre' ? g.teamScore : '-'}</div>
             </div>
 
             <div class="flex items-center justify-between">
-              <div class="flex items-center space-x-2.5">
-                ${g.oppLogo ? `<img src="${g.oppLogo}" class="w-6 h-6 object-contain">` : ''}
-                <div>
+              <div class="flex items-center space-x-2.5 min-w-0 pr-2">
+                ${g.oppLogo ? `<img src="${g.oppLogo}" alt="" class="w-7 h-7 object-contain shrink-0">` : ''}
+                <div class="min-w-0">
                   <div class="flex items-center space-x-1.5 flex-wrap">
-                    <span class="text-[10px] font-semibold text-slate-500 uppercase mr-0.5">${g.isHome ? 'vs' : '@'}</span>
+                    <span class="text-[11px] font-semibold text-slate-400 uppercase mr-0.5">${g.isHome ? 'vs' : '@'}</span>
                     ${g.oppRank ? `<span class="text-xs font-black text-amber-400">${g.oppRank}</span>` : ''}
-                    <span class="${isH2H ? 'text-white' : 'text-slate-300'} font-bold text-base leading-none">${g.opponent}</span>
-                    ${isH2H ? `<span class="text-[10px] font-extrabold bg-fuchsia-950 text-fuchsia-300 px-1.5 py-0.5 rounded border border-fuchsia-800">${g.oppManager}</span>` : ''}
-                    ${g.oppIsUnderdog ? '<span class="text-[10px] font-bold text-amber-400 bg-amber-950/60 px-1.5 py-0.5 rounded border border-amber-800/80 shadow-sm">DOG</span>' : ''}
+                    <span class="${isH2H ? 'text-white' : 'text-slate-200'} font-bold text-base leading-none">${g.opponent}</span>
+                    ${isH2H ? managerBadgeHtml_(g.oppManager) : ''}
+                    ${g.oppIsUnderdog ? '<span class="text-[10px] font-bold text-amber-400 bg-amber-950/60 px-1.5 py-0.5 rounded border border-amber-800/80">DOG</span>' : ''}
                     ${g.oppHasPossession ? '<span class="text-xs animate-bounce" title="Has Ball">🏈</span>' : ''}
                   </div>
-                  ${g.oppRecord ? `<span class="text-[10px] text-slate-500 font-semibold block mt-0.5">${g.oppRecord}</span>` : ''}
+                  ${g.oppRecord ? `<span class="text-[11px] text-slate-400 font-semibold block mt-0.5">${g.oppRecord}</span>` : ''}
                 </div>
               </div>
-              <div class="font-mono text-2xl font-black ${g.gameState !== 'pre' ? (g.oppScore > g.teamScore ? 'text-emerald-400' : 'text-slate-300') : 'text-slate-600'}">${g.gameState !== 'pre' ? g.oppScore : '-'}</div>
+              <div class="font-mono text-2xl font-black shrink-0 ${g.gameState !== 'pre' ? (g.oppScore > g.teamScore ? 'text-emerald-400' : 'text-slate-300') : 'text-slate-500'}">${g.gameState !== 'pre' ? g.oppScore : '-'}</div>
             </div>
           </div>
 
@@ -1432,16 +1848,15 @@
               <div class="flex items-center space-x-2 shrink-0">
                 <span class="w-1.5 h-1.5 rounded-full ${g.isRedZone ? 'bg-rose-500 animate-pulse' : 'bg-emerald-400 animate-pulse-fast'}"></span>
                 <span class="${g.isRedZone ? 'text-rose-400' : 'text-emerald-400'} font-black text-xs tracking-tight">${g.gameClock || 'Live'}</span>
-                ${g.isRedZone ? `<span class="bg-rose-500 text-slate-950 text-[9px] font-black px-1.5 py-0.5 rounded tracking-wider uppercase shadow-sm">RED ZONE</span>` : ''}
+                ${g.isRedZone ? `<span class="bg-rose-500 text-slate-950 text-[10px] font-black px-1.5 py-0.5 rounded tracking-wider uppercase shadow-sm">RED ZONE</span>` : ''}
               </div>
               <div class="text-xs font-bold text-slate-200 truncate ml-3 text-right">${g.downDistance || '1st & 10'}</div>
             </div>
           ` : ''}
 
-          <div class="mt-4 pt-2.5 border-t ${isH2H ? 'border-fuchsia-900/40 bg-fuchsia-950/20' : 'border-slate-800/60 bg-slate-950/50'} flex items-center justify-between text-xs font-mono text-slate-400 -mx-5 -mb-5 px-5 py-2.5 rounded-b-3xl">
-            <div><span class="text-slate-500 text-[10px] uppercase">Open:</span> <span class="${isH2H ? 'text-fuchsia-200' : 'text-slate-300'} font-semibold">${g.openSpr || 'N/A'}</span></div>
-            <div class="text-[10px] text-indigo-400/80 font-sans font-bold flex items-center space-x-1"><span>Game Center</span> <span>▾</span></div>
-            <div><span class="text-slate-500 text-[10px] uppercase">Close:</span> <span class="${isH2H ? 'text-fuchsia-200' : 'text-slate-300'} font-semibold">${g.closeSpr || g.currentSpr || 'N/A'}</span></div>
+          <div class="mt-4 pt-2.5 border-t ${isH2H ? 'border-fuchsia-900/40 bg-fuchsia-950/20' : 'border-slate-800/60 bg-slate-950/50'} flex items-center justify-between text-xs font-mono text-slate-300 -mx-5 -mb-5 px-5 py-2.5 rounded-b-3xl">
+            <div class="truncate pr-2">${footerLeft}</div>
+            <div class="text-[11px] text-indigo-400 font-sans font-bold shrink-0">${footerAction}</div>
           </div>
         </div>
         `;
@@ -1502,15 +1917,14 @@
     }
 
     function togglePlayVideo(cardKey) {
-      const scrollBox = document.getElementById('modalPlaysScrollBox');
-      const prevScrollTop = scrollBox ? scrollBox.scrollTop : 0;
+      const sheet = document.getElementById('gameModalSheet');
+      const prevScrollTop = sheet ? sheet.scrollTop : 0;
       pauseModalVideo_();
       const opening = (appState.activeVideoCardKey !== cardKey);
       appState.activeVideoCardKey = opening ? cardKey : null;
       renderModalPlays_();
 
-      const newScrollBox = document.getElementById('modalPlaysScrollBox');
-      if (newScrollBox) newScrollBox.scrollTop = prevScrollTop;
+      if (sheet) sheet.scrollTop = prevScrollTop;
 
       if (opening) {
         const vid = document.querySelector(`#gameDetailsModal video[data-card-key="${CSS.escape(cardKey)}"]`);
@@ -1796,7 +2210,7 @@
         `);
         const combined = [...matchedPlayCards, ...extraCards];
         contentHtml = combined.length
-          ? `<div id="modalPlaysScrollBox" class="max-h-96 overflow-y-auto space-y-2.5 pr-0.5">${combined.join('')}</div>`
+          ? `<div id="modalPlaysScrollBox" class="space-y-2.5">${combined.join('')}</div>`
           : `<div class="bg-slate-950/60 border border-slate-800 rounded-2xl p-6 text-center text-xs text-slate-400">No ESPN video clips available for this matchup yet.</div>`;
       } else {
         const rawList = filter === 'big' ? bigAndTurnoverList : scoringList;
@@ -1807,7 +2221,7 @@
         if (filter === 'scoring' && extraVideos.length > 0) {
           extraClipsHtml = `
             <div class="pt-2 space-y-2">
-              <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-500 px-1">More Game Clips (${extraVideos.length})</div>
+              <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 px-1">More Game Clips (${extraVideos.length})</div>
               ${extraVideos.map((v, i) => `
                 <div class="bg-slate-950/70 border border-slate-800 rounded-2xl p-2.5">
                   ${renderInlineVideoBlock_(v, `more-clip-${i}`)}
@@ -1824,7 +2238,7 @@
             </div>
           `;
         } else {
-          contentHtml = `<div id="modalPlaysScrollBox" class="max-h-96 overflow-y-auto space-y-2.5 pr-0.5">${playCardsHtml}${extraClipsHtml}</div>`;
+          contentHtml = `<div id="modalPlaysScrollBox" class="space-y-2.5">${playCardsHtml}${extraClipsHtml}</div>`;
         }
       }
 
@@ -2051,13 +2465,13 @@
           </div>
 
           <div class="flex items-center justify-between py-1">
-            <div class="flex items-center space-x-3">${g.teamLogo ? `<img src="${g.teamLogo}" class="w-9 h-9 object-contain">` : ''}<div><div class="flex items-center space-x-1.5 flex-wrap">${g.teamRank ? `<span class="text-xs font-black text-amber-400">${g.teamRank}</span>` : ''}<span class="font-black text-base text-white tracking-tight leading-none">${g.team}</span><span class="text-[10px] font-extrabold bg-indigo-950 text-indigo-300 px-1.5 py-0.5 rounded border border-indigo-800">${g.manager}</span>${g.isUnderdog ? '<span class="text-[10px] font-bold text-amber-400 bg-amber-950/60 px-1.5 py-0.5 rounded border border-amber-800/80">DOG</span>' : ''}${g.hasPossession ? '<span class="text-xs animate-bounce">🏈</span>' : ''}</div>${g.teamRecord ? `<span class="text-[11px] text-slate-500 font-semibold block mt-0.5">${g.teamRecord}</span>` : ''}</div></div>
-            <div class="font-mono text-3xl font-black ${g.gameState !== 'pre' ? (g.teamScore > g.oppScore ? 'text-emerald-400' : 'text-slate-200') : 'text-slate-600'}">${g.gameState !== 'pre' ? g.teamScore : '-'}</div>
+            <div class="flex items-center space-x-3">${g.teamLogo ? `<img src="${g.teamLogo}" alt="" class="w-9 h-9 object-contain">` : ''}<div><div class="flex items-center space-x-1.5 flex-wrap">${g.teamRank ? `<span class="text-xs font-black text-amber-400">${g.teamRank}</span>` : ''}<span class="font-black text-base text-white tracking-tight leading-none">${g.team}</span>${managerBadgeHtml_(g.manager)}${g.isUnderdog ? '<span class="text-[10px] font-bold text-amber-400 bg-amber-950/60 px-1.5 py-0.5 rounded border border-amber-800/80">DOG</span>' : ''}${g.hasPossession ? '<span class="text-xs animate-bounce">🏈</span>' : ''}</div>${g.teamRecord ? `<span class="text-[11px] text-slate-400 font-semibold block mt-0.5">${g.teamRecord}</span>` : ''}</div></div>
+            <div class="font-mono text-3xl font-black ${g.gameState !== 'pre' ? (g.teamScore > g.oppScore ? 'text-emerald-400' : 'text-slate-200') : 'text-slate-500'}">${g.gameState !== 'pre' ? g.teamScore : '-'}</div>
           </div>
           <div class="border-t border-slate-800/60"></div>
           <div class="flex items-center justify-between py-1">
-            <div class="flex items-center space-x-3">${g.oppLogo ? `<img src="${g.oppLogo}" class="w-9 h-9 object-contain">` : ''}<div><div class="flex items-center space-x-1.5 flex-wrap"><span class="text-[10px] font-semibold text-slate-500 uppercase mr-0.5">${g.isHome ? 'vs' : '@'}</span>${g.oppRank ? `<span class="text-xs font-black text-amber-400">${g.oppRank}</span>` : ''}<span class="font-black text-base text-white tracking-tight leading-none">${g.opponent}</span>${g.oppManager ? `<span class="text-[10px] font-extrabold bg-fuchsia-950 text-fuchsia-300 px-1.5 py-0.5 rounded border border-fuchsia-800">${g.oppManager}</span>` : ''}${g.oppIsUnderdog ? '<span class="text-[10px] font-bold text-amber-400 bg-amber-950/60 px-1.5 py-0.5 rounded border border-amber-800/80 shadow-sm">DOG</span>' : ''}${g.oppHasPossession ? '<span class="text-xs animate-bounce">🏈</span>' : ''}</div>${g.oppRecord ? `<span class="text-[11px] text-slate-500 font-semibold block mt-0.5">${g.oppRecord}</span>` : ''}</div></div>
-            <div class="font-mono text-3xl font-black ${g.gameState !== 'pre' ? (g.oppScore > g.teamScore ? 'text-emerald-400' : 'text-slate-200') : 'text-slate-600'}">${g.gameState !== 'pre' ? g.oppScore : '-'}</div>
+            <div class="flex items-center space-x-3">${g.oppLogo ? `<img src="${g.oppLogo}" alt="" class="w-9 h-9 object-contain">` : ''}<div><div class="flex items-center space-x-1.5 flex-wrap"><span class="text-[11px] font-semibold text-slate-400 uppercase mr-0.5">${g.isHome ? 'vs' : '@'}</span>${g.oppRank ? `<span class="text-xs font-black text-amber-400">${g.oppRank}</span>` : ''}<span class="font-black text-base text-white tracking-tight leading-none">${g.opponent}</span>${g.oppManager ? managerBadgeHtml_(g.oppManager) : ''}${g.oppIsUnderdog ? '<span class="text-[10px] font-bold text-amber-400 bg-amber-950/60 px-1.5 py-0.5 rounded border border-amber-800/80 shadow-sm">DOG</span>' : ''}${g.oppHasPossession ? '<span class="text-xs animate-bounce">🏈</span>' : ''}</div>${g.oppRecord ? `<span class="text-[11px] text-slate-400 font-semibold block mt-0.5">${g.oppRecord}</span>` : ''}</div></div>
+            <div class="font-mono text-3xl font-black ${g.gameState !== 'pre' ? (g.oppScore > g.teamScore ? 'text-emerald-400' : 'text-slate-200') : 'text-slate-500'}">${g.gameState !== 'pre' ? g.oppScore : '-'}</div>
           </div>
         </div>
 
@@ -2111,12 +2525,46 @@
       return window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
     }
 
+    function dismissPushBanner() {
+      try { localStorage.setItem('ncaa_push_banner_dismissed', '1'); } catch (e) {}
+      updatePushUi_();
+    }
+
+    function handleHeaderPushClick() {
+      const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+      if ((isIos && !isStandalonePwa_()) || !('PushManager' in window) || Notification.permission === 'denied') {
+        try { localStorage.removeItem('ncaa_push_banner_dismissed'); } catch (e) {}
+        switchTab('analyst');
+        updatePushUi_();
+        return;
+      }
+      toggleAnalystPush();
+    }
+
     function updatePushUi_() {
       const card = document.getElementById('pushAlertCard');
       const statusText = document.getElementById('pushStatusText');
       const btn = document.getElementById('pushToggleBtn');
+      const hdrBtn = document.getElementById('headerPushBtn');
+      const hdrDot = document.getElementById('headerPushDot');
       if (!card || !statusText || !btn) return;
       if (typeof google !== 'undefined' && google.script && google.script.run) {
+        card.classList.add('hidden');
+        if (hdrBtn) hdrBtn.classList.add('hidden');
+        return;
+      }
+
+      const supported = ('serviceWorker' in navigator) && ('PushManager' in window) && ('Notification' in window);
+      if (hdrBtn) {
+        hdrBtn.classList.toggle('hidden', !supported);
+        hdrBtn.setAttribute('aria-pressed', currentPushSubscription ? 'true' : 'false');
+        if (hdrDot) hdrDot.classList.toggle('hidden', !currentPushSubscription);
+      }
+
+      let dismissed = false;
+      try { dismissed = localStorage.getItem('ncaa_push_banner_dismissed') === '1'; } catch (e) {}
+
+      if (currentPushSubscription || dismissed) {
         card.classList.add('hidden');
         return;
       }
@@ -2127,11 +2575,11 @@
         statusText.textContent = 'Add to Home Screen in Safari to enable alerts';
         btn.textContent = 'PWA Only';
         btn.disabled = true;
-        btn.className = 'shrink-0 h-9 px-3 rounded-xl text-xs font-bold bg-slate-800 text-slate-500 cursor-not-allowed';
+        btn.className = 'shrink-0 h-9 px-3 rounded-xl text-xs font-bold bg-slate-800 text-slate-400 cursor-not-allowed';
         return;
       }
 
-      if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) {
+      if (!supported) {
         statusText.textContent = 'Push notifications are not supported on this browser';
         btn.classList.add('hidden');
         return;
@@ -2147,15 +2595,9 @@
 
       btn.disabled = false;
       btn.classList.remove('hidden');
-      if (currentPushSubscription) {
-        statusText.textContent = 'Active — Sunday recaps & Friday previews';
-        btn.textContent = 'Turn Off';
-        btn.className = 'shrink-0 h-9 px-3.5 rounded-xl text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30 transition active:scale-95';
-      } else {
-        statusText.textContent = 'Sunday recaps & Friday previews';
-        btn.textContent = 'Enable';
-        btn.className = 'shrink-0 h-9 px-3.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white transition active:scale-95';
-      }
+      statusText.textContent = 'Sunday recaps & Friday previews';
+      btn.textContent = 'Enable';
+      btn.className = 'shrink-0 h-9 px-3.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white transition active:scale-95';
     }
 
     async function initPushNotifications_() {
@@ -2319,10 +2761,27 @@
       }, { passive: true });
     }
 
+    function initHeaderAutoCollapse_() {
+      let lastY = window.scrollY || 0;
+      window.addEventListener('scroll', () => {
+        if (appState.activeTab !== 'games') return;
+        const y = window.scrollY || 0;
+        if (y <= 24) {
+          setHeaderCollapsed_(false);
+        } else if (y - lastY > 14 && y > 64) {
+          setHeaderCollapsed_(true);
+        } else if (lastY - y > 14) {
+          setHeaderCollapsed_(false);
+        }
+        lastY = y;
+      }, { passive: true });
+    }
+
     window.onload = () => {
       bootstrapData();
       initPushNotifications_();
       initPullToRefresh_();
+      initHeaderAutoCollapse_();
       if (new URLSearchParams(window.location.search).get('tab') === 'analyst') {
         switchTab('analyst');
       }
