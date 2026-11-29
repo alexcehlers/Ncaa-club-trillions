@@ -224,8 +224,8 @@
       <div class="flex items-center space-x-2.5 min-w-0">
         <span class="text-lg shrink-0">🔔</span>
         <div class="min-w-0">
-          <div class="text-xs font-extrabold uppercase tracking-wider text-slate-200">Friday Analyst Alerts</div>
-          <div id="pushStatusText" class="text-[11px] text-slate-400 truncate">Get notified when the weekly brief drops</div>
+          <div class="text-xs font-extrabold uppercase tracking-wider text-slate-200">Weekly Analyst Alerts</div>
+          <div id="pushStatusText" class="text-[11px] text-slate-400 truncate">Sunday recaps &amp; Friday previews</div>
         </div>
       </div>
       <button onclick="toggleAnalystPush()" id="pushToggleBtn" class="shrink-0 h-9 px-3.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white transition active:scale-95">Enable</button>
@@ -1157,41 +1157,54 @@
       }).join('');
     }
 
+    function formatBriefOptionLabel_(wkStr) {
+      const s = String(wkStr || '').trim();
+      const isRecap = s.endsWith('-recap');
+      const base = isRecap ? s.slice(0, -6) : s;
+      if (base === 'post') return isRecap ? 'Postseason • Sunday Recap' : 'Postseason • Preview';
+      if (base === '14') return isRecap ? 'Wk 14 • Conf Recap' : 'Wk 14 • Conf Preview';
+      return isRecap ? `Week ${base} • Sunday Recap` : `Week ${base} • Preview`;
+    }
+
     function renderAnalyst() {
       const body = document.getElementById('analystBody');
       const dd = document.getElementById('analystWeekDropdown');
       if (!body) return;
       const briefs = appState.weeklyBriefs || [];
 
-      if (!appState.selectedBriefWeek) {
-        if (briefs.length) appState.selectedBriefWeek = String(briefs[0].week);
-        else if (appState.currentWeek !== null) appState.selectedBriefWeek = String(appState.currentWeek);
-        else appState.selectedBriefWeek = '13';
+      if (briefs.length && (!appState.selectedBriefWeek || !briefs.some(b => String(b.week) === String(appState.selectedBriefWeek)))) {
+        appState.selectedBriefWeek = String(briefs[0].week);
+      } else if (!appState.selectedBriefWeek) {
+        appState.selectedBriefWeek = appState.currentWeek !== null ? String(appState.currentWeek) : '13';
       }
 
       if (dd) {
-        const hasBriefSet = new Set(briefs.map(b => String(b.week)));
-        Array.from(dd.options).forEach(opt => {
-          const base = opt.value === 'post' ? 'Postseason' : (opt.value === '14' ? 'Wk 14 • Conf' : `Week ${opt.value}`);
-          opt.text = hasBriefSet.has(opt.value) ? `${base} • ✓` : base;
-        });
+        if (briefs.length) {
+          dd.innerHTML = briefs.map(b => {
+            const wkVal = String(b.week);
+            return `<option value="${escapeHtml_(wkVal)}">${escapeHtml_(formatBriefOptionLabel_(wkVal))} • ✓</option>`;
+          }).join('');
+        }
         dd.value = String(appState.selectedBriefWeek);
       }
 
       const current = briefs.find(b => String(b.week) === String(appState.selectedBriefWeek));
       if (!current) {
-        const wkName = appState.selectedBriefWeek === 'post' ? 'Postseason' : `Week ${appState.selectedBriefWeek}`;
+        const wkName = formatBriefOptionLabel_(appState.selectedBriefWeek);
         body.innerHTML = `
           <div class="bg-slate-900 border border-slate-800 rounded-3xl p-8 text-center space-y-2">
             <div class="text-2xl">🎙️</div>
-            <div class="font-bold text-base text-white">No Analyst Brief for ${wkName}</div>
-            <p class="text-xs text-slate-400">New weekly briefs drop every Friday morning.</p>
+            <div class="font-bold text-base text-white">No Analyst Brief for ${escapeHtml_(wkName)}</div>
+            <p class="text-xs text-slate-400">New briefs drop every Sunday evening (Recap) and Friday morning (Preview).</p>
           </div>`;
         return;
       }
 
       const r = current.report || {};
-      const wkTitle = current.week === 'post' ? 'POSTSEASON' : `WEEK ${current.week}`;
+      const wkStr = String(current.week || '');
+      const isRecap = wkStr.endsWith('-recap') || r.edition === 'recap';
+      const baseWk = wkStr.endsWith('-recap') ? wkStr.slice(0, -6) : wkStr;
+      const baseWkTitle = baseWk === 'post' ? 'POSTSEASON' : `WEEK ${baseWk}`;
       const spotlight = r.spotlight || null;
       const upsets = Array.isArray(r.upsetWatch) ? r.upsetWatch : [];
       const keys = Array.isArray(r.managerKeys) ? r.managerKeys : [];
@@ -1200,12 +1213,12 @@
         <!-- Clean Broadcast Header & State of the Race -->
         <div class="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-lg space-y-3">
           <div class="flex items-center justify-between text-[11px] font-mono text-slate-500">
-            <span class="font-bold text-indigo-400 uppercase tracking-widest">${wkTitle} REPORT</span>
+            <span class="font-bold ${isRecap ? 'text-amber-400' : 'text-indigo-400'} uppercase tracking-widest">${baseWkTitle} ${isRecap ? 'RECAP' : 'PREVIEW'}</span>
             ${current.generatedAt ? `<span>${current.generatedAt}</span>` : ''}
           </div>
           <div class="space-y-1">
             <h2 class="text-xl font-black text-white leading-tight tracking-tight">${r.headline || current.headline || 'Weekly League Brief'}</h2>
-            ${r.subhead ? `<p class="text-xs font-semibold text-indigo-300/90">${r.subhead}</p>` : ''}
+            ${r.subhead ? `<p class="text-xs font-semibold ${isRecap ? 'text-amber-300/90' : 'text-indigo-300/90'}">${r.subhead}</p>` : ''}
           </div>
           ${r.stateOfTheRace ? `<p class="text-sm text-slate-300 leading-relaxed pt-3 border-t border-slate-800">${r.stateOfTheRace}</p>` : ''}
         </div>
@@ -1214,17 +1227,17 @@
         ${spotlight && spotlight.analysis ? `
         <div class="bg-slate-900 border border-fuchsia-500/30 rounded-3xl p-5 shadow-lg space-y-2.5">
           <div class="text-xs font-extrabold uppercase tracking-widest text-fuchsia-400 flex items-center space-x-1.5">
-            <span>⚔️</span><span>${spotlight.title || 'Game of the Week'}</span>
+            <span>⚔️</span><span>${spotlight.title || (isRecap ? 'Game of the Week Recap' : 'Game of the Week')}</span>
           </div>
           ${spotlight.matchup ? `<div class="font-black text-base text-white">${spotlight.matchup}</div>` : ''}
           <p class="text-sm text-slate-300 leading-relaxed">${spotlight.analysis}</p>
         </div>` : ''}
 
-        <!-- Keys to the Week (Per Manager) -->
+        <!-- Manager Grades (Recap) / Keys to the Week (Preview) -->
         ${keys.length ? `
         <div class="bg-slate-900 border border-slate-800 rounded-3xl p-5 shadow-lg space-y-3">
           <div class="text-xs font-extrabold uppercase tracking-widest text-indigo-400 flex items-center space-x-1.5 pb-2 border-b border-slate-800">
-            <span>🔑</span><span>Keys to the Week</span>
+            <span>${isRecap ? '📊' : '🔑'}</span><span>${isRecap ? 'Manager Grades &amp; Roasts' : 'Keys to the Week'}</span>
           </div>
           <div class="space-y-3">
             ${keys.map(k => `
@@ -1239,11 +1252,11 @@
           </div>
         </div>` : ''}
 
-        <!-- Upset Watch (+1 pt Traps) -->
+        <!-- Upsets & Choke Jobs (Recap) / Upset Watch (Preview) -->
         ${upsets.length ? `
         <div class="bg-slate-900 border border-amber-500/30 rounded-3xl p-5 shadow-lg space-y-3">
           <div class="text-xs font-extrabold uppercase tracking-widest text-amber-400 flex items-center space-x-1.5 pb-2 border-b border-slate-800">
-            <span>🚨</span><span>Upset Watch (+1 Bonus)</span>
+            <span>${isRecap ? '💥' : '🚨'}</span><span>${isRecap ? 'Upsets &amp; Choke Jobs' : 'Upset Watch (+1 Bonus)'}</span>
           </div>
           <div class="divide-y divide-slate-800/60">
             ${upsets.map(u => `
@@ -1262,11 +1275,11 @@
           </div>
         </div>` : ''}
 
-        <!-- Bold Call -->
+        <!-- Looking Ahead / Bold Call -->
         ${r.boldPrediction ? `
         <div class="bg-slate-900 border border-emerald-500/30 rounded-3xl p-5 shadow-lg space-y-2">
           <div class="text-xs font-extrabold uppercase tracking-widest text-emerald-400 flex items-center space-x-1.5">
-            <span>🔮</span><span>Bold Call of the Week</span>
+            <span>${isRecap ? '👀' : '🔮'}</span><span>${isRecap ? 'Looking Ahead' : 'Bold Call of the Week'}</span>
           </div>
           <p class="text-sm text-slate-200 leading-relaxed font-medium">${r.boldPrediction}</p>
         </div>` : ''}
@@ -2135,11 +2148,11 @@
       btn.disabled = false;
       btn.classList.remove('hidden');
       if (currentPushSubscription) {
-        statusText.textContent = 'Active — you will get Friday Analyst Brief alerts';
+        statusText.textContent = 'Active — Sunday recaps & Friday previews';
         btn.textContent = 'Turn Off';
         btn.className = 'shrink-0 h-9 px-3.5 rounded-xl text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30 transition active:scale-95';
       } else {
-        statusText.textContent = 'Get notified when the Friday brief drops';
+        statusText.textContent = 'Sunday recaps & Friday previews';
         btn.textContent = 'Enable';
         btn.className = 'shrink-0 h-9 px-3.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white transition active:scale-95';
       }
