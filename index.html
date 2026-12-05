@@ -1320,6 +1320,25 @@
           });
         });
 
+        const actualWk14ByConf = {};
+        const seenWk14Pred = new Set();
+        (appState.allWeeks['14'] || []).forEach(g => {
+          const tmA = draftedByName[g.team];
+          if (!tmA) return;
+          const k = [g.team, g.opponent].sort().join('|');
+          if (seenWk14Pred.has(k)) return;
+          seenWk14Pred.add(k);
+          const conf = tmA.conf;
+          if (!actualWk14ByConf[conf]) actualWk14ByConf[conf] = [];
+          actualWk14ByConf[conf].push({
+            g,
+            tmA,
+            tmB: draftedByName[g.opponent] || null,
+            pWinA: estimateGameWinProb(g, tmA)
+          });
+        });
+        const cfpLocked = draftedTeams.some(tm => tm.hasCfpApp);
+
         const mgrList = Object.values(mgrMeta);
         const nTeams = allTeams.length;
         const simWins = new Int16Array(nTeams);
@@ -1389,11 +1408,55 @@
             }
           }
 
-          // 2. Conference Championships (at most 1 winner per conference)
+          // 2. Conference Championships (prefer actual Week 14 games when available)
           const confChamps = [];
           const confNames = ['SEC', 'B1G', 'B12', 'ACC', 'G5'];
           for (let c = 0; c < confNames.length; c++) {
             const cName = confNames[c];
+            const actualGames = actualWk14ByConf[cName];
+            if (actualGames && actualGames.length) {
+              for (let agIdx = 0; agIdx < actualGames.length; agIdx++) {
+                const ag = actualGames[agIdx];
+                const { g, tmA, tmB, pWinA } = ag;
+                if (!tmA.hasConfApp) awardBracketPts(tmA, 2);
+                if (tmB && !tmB.hasConfApp) awardBracketPts(tmB, 2);
+
+                let aWins;
+                if (g.gameState === 'post') {
+                  aWins = g.teamScore > g.oppScore;
+                } else {
+                  aWins = Math.random() < pWinA;
+                }
+                const winner = aWins ? tmA : tmB;
+                const loser = aWins ? tmB : tmA;
+                const winnerIsDog = aWins ? !!g.isUnderdog : !!g.oppIsUnderdog;
+
+                if (winner) {
+                  wonConfFlag[winner.id] = 1;
+                  simRating[winner.id] += 1.2;
+                  confChamps.push(winner);
+                  winner.confWinCount++;
+                  if (!winner.hasConfWin) {
+                    awardBracketPts(winner, 3, trialConfWin);
+                  } else {
+                    trialConfWin[mgrMeta[winner.manager].idx] = 1;
+                  }
+                  if (winnerIsDog && g.gameState !== 'post') {
+                    awardBracketPts(winner, 1);
+                  }
+                } else {
+                  const fieldOpp = allTeams.find(x => !x.isDrafted && x.name === g.opponent);
+                  if (fieldOpp) {
+                    wonConfFlag[fieldOpp.id] = 1;
+                    simRating[fieldOpp.id] += 1.2;
+                    confChamps.push(fieldOpp);
+                  }
+                }
+                if (loser) simRating[loser.id] -= 0.8;
+              }
+              continue;
+            }
+
             const members = teamsByConf[cName];
             if (!members || members.length === 0) continue;
             if (members.length === 1 && cName !== 'G5') continue;
@@ -1425,16 +1488,25 @@
             }
           }
 
-          // 3. Select exact 12-team CFP field (top 5 conference champs + top 7 at-large)
-          confChamps.sort((a, b) => simRating[b.id] - simRating[a.id]);
-          const autoBids = confChamps.slice(0, 5);
-          const inField = new Set(autoBids.map(tm => tm.id));
+          // 3. Select exact 12-team CFP field (lock confirmed CFP teams once Selection Sunday posts)
+          let field12;
+          if (cfpLocked) {
+            const lockedDrafted = draftedTeams.filter(tm => tm.hasCfpApp);
+            const fieldOnly = fieldTeams
+              .filter(tm => simLosses[tm.id] <= 3)
+              .sort((a, b) => (simRating[b.id] - simLosses[b.id] * 2.8) - (simRating[a.id] - simLosses[a.id] * 2.8));
+            field12 = lockedDrafted.concat(fieldOnly.slice(0, Math.max(0, 12 - lockedDrafted.length)));
+          } else {
+            confChamps.sort((a, b) => simRating[b.id] - simRating[a.id]);
+            const autoBids = confChamps.slice(0, 5);
+            const inField = new Set(autoBids.map(tm => tm.id));
 
-          const atLargePool = allTeams
-            .filter(tm => !inField.has(tm.id) && simLosses[tm.id] <= 3)
-            .sort((a, b) => (simRating[b.id] - simLosses[b.id] * 2.8) - (simRating[a.id] - simLosses[a.id] * 2.8));
+            const atLargePool = allTeams
+              .filter(tm => !inField.has(tm.id) && simLosses[tm.id] <= 3)
+              .sort((a, b) => (simRating[b.id] - simLosses[b.id] * 2.8) - (simRating[a.id] - simLosses[a.id] * 2.8));
 
-          const field12 = autoBids.concat(atLargePool.slice(0, Math.max(0, 12 - autoBids.length)));
+            field12 = autoBids.concat(atLargePool.slice(0, Math.max(0, 12 - autoBids.length)));
+          }
           field12.sort((a, b) => simRating[b.id] - simRating[a.id]);
 
           for (let i = 0; i < field12.length; i++) {
@@ -1855,9 +1927,19 @@
           calloutPill = `<span class="bg-fuchsia-500/20 text-fuchsia-300 font-bold px-2 py-0.5 rounded-md border border-fuchsia-500/30 text-[10px]">⚔️ H2H</span>`;
         }
 
+        const getCfpRoundPts_ = (bowlName) => {
+          const s = String(bowlName || '').toLowerCase();
+          if (!s.includes('college football playoff') && !/\bcfp\b/.test(s)) return 0;
+          if (s.includes('national championship')) return 16;
+          if (s.includes('semifinal')) return 10;
+          if (s.includes('quarterfinal')) return 8;
+          if (s.includes('first round')) return 6;
+          return 0;
+        };
         const isConfWeek = Number(appState.currentWeek) === 14;
         const isPostView = appState.currentWeek === 'post';
-        const baseWinPts = isConfWeek ? 3 : (isPostView ? 0 : 2);
+        const cfpWinPts = isPostView ? getCfpRoundPts_(g.bowlName) : 0;
+        const baseWinPts = isConfWeek ? 3 : (isPostView ? cfpWinPts : 2);
         const appBonus = isConfWeek ? 2 : 0;
         let footerLeft = '';
         let footerAction = 'Matchup ▸';
@@ -1870,9 +1952,9 @@
           } else if (g.teamScore > g.oppScore) {
             const pts = appBonus + baseWinPts + (g.isUnderdog ? 1 : 0);
             if (isPostView) {
-              footerLeft = teamUpsetWon
-                ? `<span class="text-amber-400 font-bold">${escapeHtml_(g.manager)} +1 pt 🔥 Upset</span>`
-                : `<span class="text-slate-300 font-semibold">${escapeHtml_(g.manager)} Win (CFP/Bowl)</span>`;
+              footerLeft = pts > 0
+                ? `<span class="${teamUpsetWon && cfpWinPts === 0 ? 'text-amber-400' : 'text-emerald-400'} font-bold">${escapeHtml_(g.manager)} +${pts} pt${pts === 1 ? '' : 's'}${teamUpsetWon ? ' 🔥 Upset' : ' 🏆 CFP'}</span>`
+                : `<span class="text-slate-300 font-semibold">${escapeHtml_(g.manager)} Win (Bowl • 0 pts)</span>`;
             } else {
               footerLeft = `<span class="text-emerald-400 font-bold">${escapeHtml_(g.manager)} +${pts} pt${pts === 1 ? '' : 's'}${teamUpsetWon ? ' 🔥 Upset' : (isConfWeek ? ' 🏆 Conf' : '')}</span>`;
             }
@@ -1890,12 +1972,12 @@
           } else if (g.teamScore > g.oppScore) {
             const pts = appBonus + baseWinPts + (g.isUnderdog ? 1 : 0);
             footerLeft = isPostView
-              ? (g.isUnderdog ? `<span class="text-amber-400 font-bold">On pace: +1 🔥 Upset</span>` : `<span class="text-emerald-400 font-bold">Leading (Postseason)</span>`)
+              ? (pts > 0 ? `<span class="${g.isUnderdog && cfpWinPts === 0 ? 'text-amber-400' : 'text-emerald-400'} font-bold">On pace: +${pts}${g.isUnderdog ? ' 🔥' : ' 🏆'}</span>` : `<span class="text-emerald-400 font-bold">Leading (Bowl • 0 pts)</span>`)
               : `<span class="text-emerald-400 font-bold">On pace: +${pts}${g.isUnderdog ? ' 🔥' : (isConfWeek ? ' 🏆' : '')}</span>`;
           } else if (isH2H && g.oppScore > g.teamScore) {
             const pts = appBonus + baseWinPts + (g.oppIsUnderdog ? 1 : 0);
             footerLeft = isPostView
-              ? (g.oppIsUnderdog ? `<span class="text-amber-400 font-bold">${escapeHtml_(g.oppManager)} +1 🔥 Upset</span>` : `<span class="text-emerald-400 font-bold">${escapeHtml_(g.oppManager)} Leading</span>`)
+              ? (pts > 0 ? `<span class="${g.oppIsUnderdog && cfpWinPts === 0 ? 'text-amber-400' : 'text-emerald-400'} font-bold">${escapeHtml_(g.oppManager)} +${pts}${g.oppIsUnderdog ? ' 🔥' : ' 🏆'}</span>` : `<span class="text-emerald-400 font-bold">${escapeHtml_(g.oppManager)} Leading</span>`)
               : `<span class="text-emerald-400 font-bold">${escapeHtml_(g.oppManager)} +${pts}${g.oppIsUnderdog ? ' 🔥' : ''}</span>`;
           } else if (isConfWeek) {
             footerLeft = `<span class="text-slate-300 font-semibold">${g.teamScore === g.oppScore ? 'Tied' : 'Trailing'} (+2 Conf App)</span>`;
