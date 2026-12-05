@@ -883,25 +883,29 @@
       const cum = { ALEX: 0, KYLE: 0, JOSH: 0, MATT: 0 };
       const series = [];
       activeWeeks.forEach(w => {
+        const isConfWk = (Number(w) === 14);
         (appState.allWeeks[w] || []).forEach(g => {
           if (g.gameState !== 'post' && g.gameState !== 'in') return;
           const m = String(g.manager || '').toUpperCase();
           if (cum[m] === undefined) return;
-          if (g.teamScore > g.oppScore) {
+          if (isConfWk) {
+            cum[m] += 2;
+            if (g.teamScore > g.oppScore) {
+              cum[m] += 3 + (g.isUnderdog ? 1 : 0);
+            }
+          } else if (g.teamScore > g.oppScore) {
             cum[m] += 2 + (g.isUnderdog ? 1 : 0);
           }
         });
-        series.push({ label: `Wk ${w}`, ALEX: cum.ALEX, KYLE: cum.KYLE, JOSH: cum.JOSH, MATT: cum.MATT });
+        series.push({ label: isConfWk ? 'Conf' : `Wk ${w}`, ALEX: cum.ALEX, KYLE: cum.KYLE, JOSH: cum.JOSH, MATT: cum.MATT });
       });
 
-      const hasPost = (appState.standings || []).some(m => (m.postPoints || 0) > 0);
-      if (hasPost) {
+      const standingsByMgr = {};
+      (appState.standings || []).forEach(m => { standingsByMgr[String(m.name || '').toUpperCase()] = m.totalPoints; });
+      const hasPostDiff = mgrNames.some(k => standingsByMgr[k] !== undefined && standingsByMgr[k] !== cum[k]);
+      if (hasPostDiff) {
         const postPt = { label: 'Post' };
-        (appState.standings || []).forEach(m => {
-          const k = String(m.name || '').toUpperCase();
-          postPt[k] = m.totalPoints;
-        });
-        mgrNames.forEach(k => { if (postPt[k] === undefined) postPt[k] = cum[k]; });
+        mgrNames.forEach(k => { postPt[k] = standingsByMgr[k] !== undefined ? standingsByMgr[k] : cum[k]; });
         series.push(postPt);
       }
 
@@ -1295,7 +1299,7 @@
         const uniqueMatchups = [];
         const seenMatchups = new Set();
         Object.keys(appState.allWeeks).forEach(wk => {
-          if (wk === 'post') return;
+          if (wk === 'post' || Number(wk) === 14) return;
           (appState.allWeeks[wk] || []).forEach(g => {
             if (g.gameState !== 'pre' && g.gameState !== 'in') return;
             const key = wk + '|' + [g.team, g.opponent].sort().join('|');
@@ -1851,46 +1855,56 @@
           calloutPill = `<span class="bg-fuchsia-500/20 text-fuchsia-300 font-bold px-2 py-0.5 rounded-md border border-fuchsia-500/30 text-[10px]">⚔️ H2H</span>`;
         }
 
+        const isConfWeek = Number(appState.currentWeek) === 14;
         const isPostView = appState.currentWeek === 'post';
-        const baseWinPts = isPostView ? 0 : 2;
+        const baseWinPts = isConfWeek ? 3 : (isPostView ? 0 : 2);
+        const appBonus = isConfWeek ? 2 : 0;
         let footerLeft = '';
         let footerAction = 'Matchup ▸';
         if (g.gameState === 'post') {
           footerAction = 'Plays &amp; Video ▸';
           if (isH2H) {
-            const teamPts = g.teamScore > g.oppScore ? (baseWinPts + (g.isUnderdog ? 1 : 0)) : 0;
-            const oppPts = g.oppScore > g.teamScore ? (baseWinPts + (g.oppIsUnderdog ? 1 : 0)) : 0;
+            const teamPts = appBonus + (g.teamScore > g.oppScore ? (baseWinPts + (g.isUnderdog ? 1 : 0)) : 0);
+            const oppPts = appBonus + (g.oppScore > g.teamScore ? (baseWinPts + (g.oppIsUnderdog ? 1 : 0)) : 0);
             footerLeft = `<span><span class="${teamPts ? 'text-emerald-400 font-bold' : 'text-slate-400'}">${escapeHtml_(g.manager)} +${teamPts}${teamUpsetWon ? ' 🔥' : ''}</span> <span class="text-slate-600">·</span> <span class="${oppPts ? 'text-emerald-400 font-bold' : 'text-slate-400'}">${escapeHtml_(g.oppManager)} +${oppPts}${oppUpsetWon ? ' 🔥' : ''}</span></span>`;
           } else if (g.teamScore > g.oppScore) {
-            const pts = baseWinPts + (g.isUnderdog ? 1 : 0);
+            const pts = appBonus + baseWinPts + (g.isUnderdog ? 1 : 0);
             if (isPostView) {
               footerLeft = teamUpsetWon
                 ? `<span class="text-amber-400 font-bold">${escapeHtml_(g.manager)} +1 pt 🔥 Upset</span>`
                 : `<span class="text-slate-300 font-semibold">${escapeHtml_(g.manager)} Win (CFP/Bowl)</span>`;
             } else {
-              footerLeft = `<span class="text-emerald-400 font-bold">${escapeHtml_(g.manager)} +${pts} pt${pts === 1 ? '' : 's'}${teamUpsetWon ? ' 🔥 Upset' : ''}</span>`;
+              footerLeft = `<span class="text-emerald-400 font-bold">${escapeHtml_(g.manager)} +${pts} pt${pts === 1 ? '' : 's'}${teamUpsetWon ? ' 🔥 Upset' : (isConfWeek ? ' 🏆 Conf' : '')}</span>`;
             }
+          } else if (isConfWeek) {
+            footerLeft = `<span class="text-emerald-400/90 font-semibold">${escapeHtml_(g.manager)} +2 pts (Conf App)</span>`;
           } else {
             footerLeft = `<span class="text-slate-400">${escapeHtml_(g.manager)} 0 pts</span>`;
           }
         } else if (g.gameState === 'in') {
           footerAction = 'Live Plays ▸';
-          if (g.teamScore > g.oppScore) {
-            const pts = baseWinPts + (g.isUnderdog ? 1 : 0);
+          if (isConfWeek && isH2H) {
+            const teamPts = appBonus + (g.teamScore > g.oppScore ? (baseWinPts + (g.isUnderdog ? 1 : 0)) : 0);
+            const oppPts = appBonus + (g.oppScore > g.teamScore ? (baseWinPts + (g.oppIsUnderdog ? 1 : 0)) : 0);
+            footerLeft = `<span><span class="text-emerald-400 font-bold">${escapeHtml_(g.manager)} +${teamPts}${teamUpsetInProg ? ' 🔥' : ''}</span> <span class="text-slate-600">·</span> <span class="text-emerald-400 font-bold">${escapeHtml_(g.oppManager)} +${oppPts}${oppUpsetInProg ? ' 🔥' : ''}</span></span>`;
+          } else if (g.teamScore > g.oppScore) {
+            const pts = appBonus + baseWinPts + (g.isUnderdog ? 1 : 0);
             footerLeft = isPostView
               ? (g.isUnderdog ? `<span class="text-amber-400 font-bold">On pace: +1 🔥 Upset</span>` : `<span class="text-emerald-400 font-bold">Leading (Postseason)</span>`)
-              : `<span class="text-emerald-400 font-bold">On pace: +${pts}${g.isUnderdog ? ' 🔥' : ''}</span>`;
+              : `<span class="text-emerald-400 font-bold">On pace: +${pts}${g.isUnderdog ? ' 🔥' : (isConfWeek ? ' 🏆' : '')}</span>`;
           } else if (isH2H && g.oppScore > g.teamScore) {
-            const pts = baseWinPts + (g.oppIsUnderdog ? 1 : 0);
+            const pts = appBonus + baseWinPts + (g.oppIsUnderdog ? 1 : 0);
             footerLeft = isPostView
               ? (g.oppIsUnderdog ? `<span class="text-amber-400 font-bold">${escapeHtml_(g.oppManager)} +1 🔥 Upset</span>` : `<span class="text-emerald-400 font-bold">${escapeHtml_(g.oppManager)} Leading</span>`)
               : `<span class="text-emerald-400 font-bold">${escapeHtml_(g.oppManager)} +${pts}${g.oppIsUnderdog ? ' 🔥' : ''}</span>`;
+          } else if (isConfWeek) {
+            footerLeft = `<span class="text-slate-300 font-semibold">${g.teamScore === g.oppScore ? 'Tied' : 'Trailing'} (+2 Conf App)</span>`;
           } else {
             footerLeft = `<span class="text-slate-400">${g.teamScore === g.oppScore ? 'Tied live' : 'Trailing'}</span>`;
           }
         } else {
           const lineTxt = g.closeSpr || g.currentSpr || g.openSpr || 'Line TBD';
-          footerLeft = `<span><span class="text-slate-400 uppercase text-[10px]">Line:</span> <span class="text-slate-200 font-semibold">${escapeHtml_(lineTxt)}</span>${(g.isUnderdog || g.oppIsUnderdog) ? ' <span class="text-amber-400 font-bold">· ★ +1 Dog</span>' : ''}</span>`;
+          footerLeft = `<span><span class="text-slate-400 uppercase text-[10px]">Line:</span> <span class="text-slate-200 font-semibold">${escapeHtml_(lineTxt)}</span>${(g.isUnderdog || g.oppIsUnderdog) ? ' <span class="text-amber-400 font-bold">· ★ +1 Dog</span>' : ''}${isConfWeek ? ' <span class="text-emerald-400/90 font-semibold">· +2 App</span>' : ''}</span>`;
         }
 
         return `
