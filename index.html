@@ -1098,22 +1098,26 @@
       if (upsetEl && upsetCountEl) {
         const log = appState.upsetLog || [];
         upsetCountEl.innerText = `${log.length} upset${log.length === 1 ? '' : 's'}`;
-        upsetEl.innerHTML = log.length ? log.map(u => `
+        upsetEl.innerHTML = log.length ? log.map(u => {
+          const isPostUpset = String(u.week).toLowerCase() === 'post';
+          const wkBadge = isPostUpset ? 'Post' : (Number(u.week) === 14 ? 'Wk 14 • Conf' : `Wk ${u.week}`);
+          return `
           <div class="py-2.5 flex items-center justify-between gap-2 text-xs">
             <div class="min-w-0">
               <div class="flex items-center space-x-1.5 flex-wrap">
-                <span class="text-[11px] font-mono font-bold text-slate-300 bg-slate-800 px-1.5 py-0.5 rounded">Wk ${u.week}</span>
+                <span class="text-[11px] font-mono font-bold ${isPostUpset ? 'text-amber-300 bg-amber-950/60 border border-amber-700/50' : 'text-slate-300 bg-slate-800'} px-1.5 py-0.5 rounded">${wkBadge}</span>
                 <span class="font-bold text-white">${u.team}</span>
                 ${managerBadgeHtml_(u.manager)}
               </div>
-              <div class="text-[11px] text-slate-400 mt-1">def. ${u.opponent}${u.score ? ` <span class="font-mono text-emerald-400 font-semibold">(${u.score})</span>` : ''}</div>
+              <div class="text-[11px] text-slate-400 mt-1">def. ${u.opponent}${u.score ? ` <span class="font-mono text-emerald-400 font-semibold">(${u.score})</span>` : ''}${u.bowlName ? ` <span class="text-slate-500">· ${escapeHtml_(u.bowlName)}</span>` : ''}</div>
             </div>
             <div class="text-right shrink-0 font-mono">
               <div class="text-amber-400 font-bold text-xs">+1 pt</div>
               ${(u.spread || u.ml) ? `<div class="text-[11px] text-slate-400">${u.spread || ''}${u.ml ? ` (${u.ml})` : ''}</div>` : ''}
             </div>
           </div>
-        `).join('') : '<div class="py-4 text-center text-xs text-slate-400">No upset bonuses logged yet.</div>';
+        `;
+        }).join('') : '<div class="py-4 text-center text-xs text-slate-400">No upset bonuses logged yet.</div>';
       }
 
       renderPredictions();
@@ -1847,28 +1851,40 @@
           calloutPill = `<span class="bg-fuchsia-500/20 text-fuchsia-300 font-bold px-2 py-0.5 rounded-md border border-fuchsia-500/30 text-[10px]">⚔️ H2H</span>`;
         }
 
+        const isPostView = appState.currentWeek === 'post';
+        const baseWinPts = isPostView ? 0 : 2;
         let footerLeft = '';
         let footerAction = 'Matchup ▸';
         if (g.gameState === 'post') {
           footerAction = 'Plays &amp; Video ▸';
           if (isH2H) {
-            const teamPts = g.teamScore > g.oppScore ? (g.isUnderdog ? 3 : 2) : 0;
-            const oppPts = g.oppScore > g.teamScore ? (g.oppIsUnderdog ? 3 : 2) : 0;
+            const teamPts = g.teamScore > g.oppScore ? (baseWinPts + (g.isUnderdog ? 1 : 0)) : 0;
+            const oppPts = g.oppScore > g.teamScore ? (baseWinPts + (g.oppIsUnderdog ? 1 : 0)) : 0;
             footerLeft = `<span><span class="${teamPts ? 'text-emerald-400 font-bold' : 'text-slate-400'}">${escapeHtml_(g.manager)} +${teamPts}${teamUpsetWon ? ' 🔥' : ''}</span> <span class="text-slate-600">·</span> <span class="${oppPts ? 'text-emerald-400 font-bold' : 'text-slate-400'}">${escapeHtml_(g.oppManager)} +${oppPts}${oppUpsetWon ? ' 🔥' : ''}</span></span>`;
           } else if (g.teamScore > g.oppScore) {
-            const pts = g.isUnderdog ? 3 : 2;
-            footerLeft = `<span class="text-emerald-400 font-bold">${escapeHtml_(g.manager)} +${pts} pt${pts === 1 ? '' : 's'}${teamUpsetWon ? ' 🔥 Upset' : ''}</span>`;
+            const pts = baseWinPts + (g.isUnderdog ? 1 : 0);
+            if (isPostView) {
+              footerLeft = teamUpsetWon
+                ? `<span class="text-amber-400 font-bold">${escapeHtml_(g.manager)} +1 pt 🔥 Upset</span>`
+                : `<span class="text-slate-300 font-semibold">${escapeHtml_(g.manager)} Win (CFP/Bowl)</span>`;
+            } else {
+              footerLeft = `<span class="text-emerald-400 font-bold">${escapeHtml_(g.manager)} +${pts} pt${pts === 1 ? '' : 's'}${teamUpsetWon ? ' 🔥 Upset' : ''}</span>`;
+            }
           } else {
             footerLeft = `<span class="text-slate-400">${escapeHtml_(g.manager)} 0 pts</span>`;
           }
         } else if (g.gameState === 'in') {
           footerAction = 'Live Plays ▸';
           if (g.teamScore > g.oppScore) {
-            const pts = g.isUnderdog ? 3 : 2;
-            footerLeft = `<span class="text-emerald-400 font-bold">On pace: +${pts}${g.isUnderdog ? ' 🔥' : ''}</span>`;
+            const pts = baseWinPts + (g.isUnderdog ? 1 : 0);
+            footerLeft = isPostView
+              ? (g.isUnderdog ? `<span class="text-amber-400 font-bold">On pace: +1 🔥 Upset</span>` : `<span class="text-emerald-400 font-bold">Leading (Postseason)</span>`)
+              : `<span class="text-emerald-400 font-bold">On pace: +${pts}${g.isUnderdog ? ' 🔥' : ''}</span>`;
           } else if (isH2H && g.oppScore > g.teamScore) {
-            const pts = g.oppIsUnderdog ? 3 : 2;
-            footerLeft = `<span class="text-emerald-400 font-bold">${escapeHtml_(g.oppManager)} +${pts}${g.oppIsUnderdog ? ' 🔥' : ''}</span>`;
+            const pts = baseWinPts + (g.oppIsUnderdog ? 1 : 0);
+            footerLeft = isPostView
+              ? (g.oppIsUnderdog ? `<span class="text-amber-400 font-bold">${escapeHtml_(g.oppManager)} +1 🔥 Upset</span>` : `<span class="text-emerald-400 font-bold">${escapeHtml_(g.oppManager)} Leading</span>`)
+              : `<span class="text-emerald-400 font-bold">${escapeHtml_(g.oppManager)} +${pts}${g.oppIsUnderdog ? ' 🔥' : ''}</span>`;
           } else {
             footerLeft = `<span class="text-slate-400">${g.teamScore === g.oppScore ? 'Tied live' : 'Trailing'}</span>`;
           }
