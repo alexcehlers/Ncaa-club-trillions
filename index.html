@@ -1217,6 +1217,16 @@
       return 1 / (1 + Math.pow(10, (rB - rA) / 14.5));
     }
 
+    function getCfpRoundInfo_(bowlName) {
+      const s = String(bowlName || '').toLowerCase();
+      if (!s.includes('college football playoff') && !/\bcfp\b/.test(s)) return null;
+      if (s.includes('national championship')) return { key: 'natty', pts: 16 };
+      if (s.includes('semifinal')) return { key: 'semi', pts: 10 };
+      if (s.includes('quarterfinal')) return { key: 'qf', pts: 8 };
+      if (s.includes('first round')) return { key: 'r1', pts: 6 };
+      return null;
+    }
+
     function renderPredictions(recompute = true) {
       const container = document.getElementById('predictionsList');
       const favBadge = document.getElementById('predFavBadge');
@@ -1229,12 +1239,27 @@
         const draftedByName = {};
         const mgrMeta = {};
 
+        const liveWk14Teams = new Set();
+        (appState.allWeeks['14'] || []).forEach(g => {
+          if (g.gameState === 'in') liveWk14Teams.add(g.team);
+        });
+        const liveCfpRoundByTeam = {};
+        const cfpEliminatedTeams = new Set();
+        const postGamesList = appState.allWeeks['post'] || [];
+        postGamesList.forEach(g => {
+          const info = getCfpRoundInfo_(g.bowlName);
+          if (!info) return;
+          if (g.gameState === 'in') liveCfpRoundByTeam[g.team] = info.key;
+          else if (g.gameState === 'post' && g.teamScore < g.oppScore) cfpEliminatedTeams.add(g.team);
+        });
+
         appState.standings.forEach((m, idx) => {
           let inProgCredit = 0;
           (m.teams || []).forEach(t => { inProgCredit += (t.inProgressPts || 0); });
           mgrMeta[m.name] = {
             idx,
             name: m.name,
+            curPts: m.totalPoints,
             basePts: m.totalPoints - inProgCredit,
             simTotals: new Float32Array(TRIALS),
             firstCount: 0,
@@ -1251,6 +1276,7 @@
             else if (t.inProgressOutcome === 'L' && baseLosses > 0) baseLosses--;
 
             const badges = new Set(t.postBadges || []);
+            const liveRound = liveCfpRoundByTeam[t.name] || '';
             const obj = {
               id: draftedTeams.length,
               name: t.name,
@@ -1261,12 +1287,13 @@
               baseLosses,
               baseRating: computeBaseRating(t.rank, baseWins, baseLosses),
               hasConfApp: badges.has('Conf App'),
-              hasConfWin: badges.has('Conf Win'),
+              hasConfWin: badges.has('Conf Win') && !liveWk14Teams.has(t.name),
               hasCfpApp: badges.has('CFP App'),
-              has1stBye: badges.has('CFP 1st/Bye'),
-              hasQF: badges.has('CFP QF'),
-              hasSemi: badges.has('CFP Semi'),
-              hasNatty: badges.has('Natty'),
+              has1stBye: badges.has('CFP 1st/Bye') && liveRound !== 'r1',
+              hasQF: badges.has('CFP QF') && liveRound !== 'qf',
+              hasSemi: badges.has('CFP Semi') && liveRound !== 'semi',
+              hasNatty: badges.has('Natty') && liveRound !== 'natty',
+              isCfpEliminated: cfpEliminatedTeams.has(t.name),
               confWinCount: 0,
               cfpCount: 0,
               nattyCount: 0,
@@ -1573,11 +1600,90 @@
           }
         }
 
+        const calcManagerMaxPts_ = (mgr, simMax) => {
+          let ceiling = mgr.basePts;
+
+          // 1. Remaining regular-season games (assume target manager wins every remaining game)
+          uniqueMatchups.forEach(mu => {
+            if (mu.tmA.manager === mgr.name) ceiling += mu.winPtsA;
+            else if (mu.tmB && mu.tmB.manager === mgr.name) ceiling += mu.winPtsB;
+          });
+
+          // 2. Remaining Week 14 Conference Championship games
+          const canWinConfTeam = new Set();
+          Object.keys(actualWk14ByConf).forEach(conf => {
+            (actualWk14ByConf[conf] || []).forEach(ag => {
+              const { g, tmA, tmB } = ag;
+              if (g.gameState === 'post') return;
+              if (tmA.manager === mgr.name) {
+                canWinConfTeam.add(tmA.name);
+                if (!tmA.hasConfApp) ceiling += 2;
+                if (!tmA.hasConfWin) ceiling += 3;
+                if (g.isUnderdog) ceiling += 1;
+              } else if (tmB && tmB.manager === mgr.name) {
+                canWinConfTeam.add(tmB.name);
+                if (!tmB.hasConfApp) ceiling += 2;
+                if (!tmB.hasConfWin) ceiling += 3;
+                if (g.oppIsUnderdog) ceiling += 1;
+              }
+            });
+          });
+
+          // 3. Known upcoming/live Postseason upset bonuses (+1 per unplayed/live underdog game, deduped for same-manager H2H)
+          const seenPostUpsetH2H = new Set();
+          let r1H2HConflicts = 0, qfH2HConflicts = 0, semiH2HConflicts = 0;
+          postGamesList.forEach(g => {
+            if (g.gameState === 'post') return;
+            const tmA = draftedByName[g.team];
+            const tmB = draftedByName[g.opponent] || null;
+            if (tmA && tmA.manager === mgr.name && tmB && tmB.manager === mgr.name) {
+              const k = [g.team, g.opponent].sort().join('|');
+              if (seenPostUpsetH2H.has(k)) return;
+              seenPostUpsetH2H.add(k);
+              if (g.isUnderdog || g.oppIsUnderdog) ceiling += 1;
+              const info = getCfpRoundInfo_(g.bowlName);
+              if (info && info.key === 'r1') r1H2HConflicts++;
+              else if (info && info.key === 'qf') qfH2HConflicts++;
+              else if (info && info.key === 'semi') semiH2HConflicts++;
+            } else if (tmA && tmA.manager === mgr.name && g.isUnderdog) {
+              ceiling += 1;
+            }
+          });
+
+          // 4. Remaining CFP bracket ceiling across CFP-possible teams, respecting single-elimination slot caps
+          const mgrTeams = draftedTeams.filter(tm => tm.manager === mgr.name);
+          const cfpEligible = mgrTeams.filter(tm =>
+            cfpLocked
+              ? (tm.hasCfpApp && !tm.isCfpEliminated)
+              : (!tm.isCfpEliminated && (tm.cfpCount > 0 || tm.hasCfpApp || tm.hasConfWin || canWinConfTeam.has(tm.name)))
+          );
+
+          let appAdd = 0, r1Add = 0, qfOpen = 0, semiOpen = 0, nattyOpen = 0;
+          let alreadyQF = 0, alreadySemi = 0, alreadyNatty = 0;
+          cfpEligible.forEach(tm => {
+            if (!tm.hasCfpApp) appAdd++;
+            if (!tm.has1stBye) r1Add++;
+            if (tm.hasQF) alreadyQF++; else qfOpen++;
+            if (tm.hasSemi) alreadySemi++; else semiOpen++;
+            if (tm.hasNatty) alreadyNatty++; else nattyOpen++;
+          });
+
+          const r1Slots = Math.max(0, r1Add - r1H2HConflicts);
+          const qfSlots = Math.max(0, Math.min(qfOpen - r1H2HConflicts, 4 - alreadyQF - qfH2HConflicts));
+          const semiSlots = Math.max(0, Math.min(semiOpen - r1H2HConflicts - qfH2HConflicts, 2 - alreadySemi - semiH2HConflicts));
+          const nattySlots = Math.max(0, Math.min(nattyOpen, 1 - alreadyNatty));
+          ceiling += (appAdd * 4) + (r1Slots * 6) + (qfSlots * 8) + (semiSlots * 10) + (nattySlots * 16);
+
+          return Math.max(Math.round(ceiling), Math.round(simMax));
+        };
+
         results = mgrList.map(mgr => {
           const sorted = Array.from(mgr.simTotals).sort((a, b) => a - b);
           const mean = sorted.reduce((s, v) => s + v, 0) / TRIALS;
           const p10 = Math.round(sorted[Math.floor(TRIALS * 0.1)]);
           const p90 = Math.round(sorted[Math.floor(TRIALS * 0.9)]);
+          const simMax = sorted[sorted.length - 1] || mgr.curPts;
+          const maxPts = calcManagerMaxPts_(mgr, simMax);
           const winPct = Math.round((mgr.firstCount / TRIALS) * 100);
           const confTitlePct = Math.round((mgr.mgrConfWinCount / TRIALS) * 100);
           const nattyPct = Math.round((mgr.mgrNattyCount / TRIALS) * 100);
@@ -1592,7 +1698,7 @@
               nattyPct: tm.hasNatty ? 100 : Math.min(99, Math.round((tm.nattyCount / TRIALS) * 100))
             }))
             .sort((a, b) => b.cfpPct - a.cfpPct || b.confPct - a.confPct);
-          return { ...mgr, mean, p10, p90, winPct, confTitlePct, nattyPct, avgCfpTeams, teamOdds };
+          return { ...mgr, mean, p10, p90, maxPts, winPct, confTitlePct, nattyPct, avgCfpTeams, teamOdds };
         }).sort((a, b) => b.winPct - a.winPct || b.mean - a.mean);
 
         appState.lastPredictions = results;
@@ -1617,7 +1723,7 @@
               </div>
               <div class="text-right">
                 <div class="font-mono text-base font-black leading-none ${idx === 0 ? 'text-emerald-400' : 'text-indigo-400'}">${projPts} pts</div>
-                <div class="text-[11px] text-slate-500 font-mono mt-1">Range ${r.p10}–${r.p90}</div>
+                <div class="text-[11px] text-slate-400 font-mono mt-1">Range ${r.p10}–${r.p90} · <span class="text-slate-200 font-semibold">Max ${r.maxPts}</span></div>
               </div>
             </div>
 
@@ -1655,6 +1761,10 @@
 
           ${isExpanded ? `
           <div class="pt-3 border-t border-slate-800 space-y-1">
+            <div class="flex items-center justify-between text-[11px] font-mono bg-slate-900/80 border border-slate-800/80 rounded-xl px-3 py-2 mb-2">
+              <span class="text-slate-400">Current: <span class="text-white font-bold">${r.curPts}</span></span>
+              <span class="text-slate-400">Max Possible: <span class="text-emerald-400 font-bold">${r.maxPts} pts</span> <span class="text-slate-500">(+${Math.max(0, r.maxPts - r.curPts)})</span></span>
+            </div>
             <div class="grid grid-cols-12 text-[10px] uppercase tracking-wider font-bold text-slate-500 pb-1.5">
               <div class="col-span-6">Team</div>
               <div class="col-span-2 text-right">CFP</div>
@@ -1927,18 +2037,10 @@
           calloutPill = `<span class="bg-fuchsia-500/20 text-fuchsia-300 font-bold px-2 py-0.5 rounded-md border border-fuchsia-500/30 text-[10px]">⚔️ H2H</span>`;
         }
 
-        const getCfpRoundPts_ = (bowlName) => {
-          const s = String(bowlName || '').toLowerCase();
-          if (!s.includes('college football playoff') && !/\bcfp\b/.test(s)) return 0;
-          if (s.includes('national championship')) return 16;
-          if (s.includes('semifinal')) return 10;
-          if (s.includes('quarterfinal')) return 8;
-          if (s.includes('first round')) return 6;
-          return 0;
-        };
         const isConfWeek = Number(appState.currentWeek) === 14;
         const isPostView = appState.currentWeek === 'post';
-        const cfpWinPts = isPostView ? getCfpRoundPts_(g.bowlName) : 0;
+        const cfpWinInfo = isPostView ? getCfpRoundInfo_(g.bowlName) : null;
+        const cfpWinPts = cfpWinInfo ? cfpWinInfo.pts : 0;
         const baseWinPts = isConfWeek ? 3 : (isPostView ? cfpWinPts : 2);
         const appBonus = isConfWeek ? 2 : 0;
         let footerLeft = '';
