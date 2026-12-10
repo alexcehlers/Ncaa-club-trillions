@@ -765,9 +765,12 @@
       if (Array.isArray(data.upsetLog)) appState.upsetLog = data.upsetLog;
       if (Array.isArray(data.weeklyBriefs)) appState.weeklyBriefs = data.weeklyBriefs;
 
-      const targetWeek = data.currentWeek !== undefined ? data.currentWeek : data.week;
-      if (appState.currentWeek === null && targetWeek !== undefined) {
-        appState.currentWeek = targetWeek;
+      const rawTarget = data.currentWeek !== undefined ? data.currentWeek : data.week;
+      const targetWeek = (rawTarget !== undefined && rawTarget !== null && rawTarget !== 'post' && Number(rawTarget) > 14)
+        ? 'post'
+        : rawTarget;
+      if ((appState.currentWeek === null || !WEEK_ORDER.includes(appState.currentWeek)) && targetWeek !== undefined) {
+        appState.currentWeek = WEEK_ORDER.includes(targetWeek) ? targetWeek : 'post';
       }
 
       appState.games = appState.allWeeks[appState.currentWeek] || [];
