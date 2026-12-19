@@ -2369,17 +2369,17 @@
         const baseWinPts = isConfWeek ? 3 : (isPostView ? cfpWinPts : 2);
         const appBonus = isConfWeek ? 2 : 0;
         let footerLeft = '';
-        let footerAction = 'Matchup ▸';
+        let footerAction = 'Details ▸';
         if (g.gameState === 'post') {
-          footerAction = 'Plays &amp; Video ▸';
+          footerAction = 'Plays ▸';
           if (isExhibitionBowl) {
             if (isH2H) {
               const winnerMgr = g.teamScore > g.oppScore ? g.manager : g.oppManager;
-              footerLeft = `<span class="text-slate-400 font-semibold">${escapeHtml_(winnerMgr)} Win · Exhibition (0 pts)</span>`;
+              footerLeft = `<span class="text-slate-400 font-semibold">${escapeHtml_(winnerMgr)} Win · 0 pts</span>`;
             } else if (g.teamScore > g.oppScore) {
-              footerLeft = `<span class="text-slate-300 font-semibold">${escapeHtml_(g.manager)} Win · Exhibition (0 pts)</span>`;
+              footerLeft = `<span class="text-slate-300 font-semibold">${escapeHtml_(g.manager)} Win · 0 pts</span>`;
             } else {
-              footerLeft = `<span class="text-slate-500">Exhibition · 0 pts</span>`;
+              footerLeft = `<span class="text-slate-500">0 pts (Bowl)</span>`;
             }
           } else if (isH2H) {
             const teamPts = appBonus + (g.teamScore > g.oppScore ? (baseWinPts + (g.isUnderdog ? 1 : 0)) : 0);
@@ -2387,50 +2387,44 @@
             footerLeft = `<span><span class="${teamPts ? 'text-emerald-400 font-bold' : 'text-slate-400'}">${escapeHtml_(g.manager)} +${teamPts}${teamUpsetWon ? ' 🔥' : ''}</span> <span class="text-slate-600">·</span> <span class="${oppPts ? 'text-emerald-400 font-bold' : 'text-slate-400'}">${escapeHtml_(g.oppManager)} +${oppPts}${oppUpsetWon ? ' 🔥' : ''}</span></span>`;
           } else if (g.teamScore > g.oppScore) {
             const pts = appBonus + baseWinPts + (g.isUnderdog ? 1 : 0);
-            if (isPostView) {
-              footerLeft = `<span class="text-emerald-400 font-bold">${escapeHtml_(g.manager)} +${pts} pt${pts === 1 ? '' : 's'}${teamUpsetWon ? ' 🔥 Upset' : ' 🏆 CFP'}</span>`;
-            } else {
-              footerLeft = `<span class="text-emerald-400 font-bold">${escapeHtml_(g.manager)} +${pts} pt${pts === 1 ? '' : 's'}${teamUpsetWon ? ' 🔥 Upset' : (isConfWeek ? ' 🏆 Conf' : '')}</span>`;
-            }
+            footerLeft = `<span class="text-emerald-400 font-bold">${escapeHtml_(g.manager)} +${pts}${teamUpsetWon ? ' 🔥' : (isPostView || isConfWeek ? ' 🏆' : '')}</span>`;
           } else if (isConfWeek) {
-            footerLeft = `<span class="text-emerald-400/90 font-semibold">${escapeHtml_(g.manager)} +2 pts (Conf App)</span>`;
+            footerLeft = `<span class="text-emerald-400/90 font-semibold">${escapeHtml_(g.manager)} +2 (Conf App)</span>`;
           } else {
             footerLeft = `<span class="text-slate-400">${escapeHtml_(g.manager)} 0 pts</span>`;
           }
         } else if (g.gameState === 'in') {
-          footerAction = 'Live Plays ▸';
+          footerAction = 'Live ▸';
           if (isExhibitionBowl) {
             footerLeft = g.teamScore > g.oppScore
-              ? `<span class="text-slate-300 font-semibold">Leading · Exhibition (0 pts)</span>`
-              : `<span class="text-slate-500">${g.teamScore === g.oppScore ? 'Tied' : 'Trailing'} · Exhibition (0 pts)</span>`;
+              ? `<span class="text-slate-300 font-semibold">Leading · 0 pts</span>`
+              : `<span class="text-slate-500">${g.teamScore === g.oppScore ? 'Tied' : 'Trailing'} · 0 pts</span>`;
           } else if (isConfWeek && isH2H) {
             const teamPts = appBonus + (g.teamScore > g.oppScore ? (baseWinPts + (g.isUnderdog ? 1 : 0)) : 0);
             const oppPts = appBonus + (g.oppScore > g.teamScore ? (baseWinPts + (g.oppIsUnderdog ? 1 : 0)) : 0);
             footerLeft = `<span><span class="text-emerald-400 font-bold">${escapeHtml_(g.manager)} +${teamPts}${teamUpsetInProg ? ' 🔥' : ''}</span> <span class="text-slate-600">·</span> <span class="text-emerald-400 font-bold">${escapeHtml_(g.oppManager)} +${oppPts}${oppUpsetInProg ? ' 🔥' : ''}</span></span>`;
           } else if (g.teamScore > g.oppScore) {
             const pts = appBonus + baseWinPts + (g.isUnderdog ? 1 : 0);
-            footerLeft = isPostView
-              ? `<span class="text-emerald-400 font-bold">On pace: +${pts}${g.isUnderdog ? ' 🔥' : ' 🏆'}</span>`
-              : `<span class="text-emerald-400 font-bold">On pace: +${pts}${g.isUnderdog ? ' 🔥' : (isConfWeek ? ' 🏆' : '')}</span>`;
+            footerLeft = `<span class="text-emerald-400 font-bold">On pace: +${pts}${g.isUnderdog ? ' 🔥' : (isPostView || isConfWeek ? ' 🏆' : '')}</span>`;
           } else if (isH2H && g.oppScore > g.teamScore) {
             const pts = appBonus + baseWinPts + (g.oppIsUnderdog ? 1 : 0);
-            footerLeft = isPostView
-              ? `<span class="text-emerald-400 font-bold">${escapeHtml_(g.oppManager)} +${pts}${g.oppIsUnderdog ? ' 🔥' : ' 🏆'}</span>`
-              : `<span class="text-emerald-400 font-bold">${escapeHtml_(g.oppManager)} +${pts}${g.oppIsUnderdog ? ' 🔥' : ''}</span>`;
+            footerLeft = `<span class="text-emerald-400 font-bold">${escapeHtml_(g.oppManager)} +${pts}${g.oppIsUnderdog ? ' 🔥' : (isPostView ? ' 🏆' : '')}</span>`;
           } else if (isConfWeek) {
-            footerLeft = `<span class="text-slate-300 font-semibold">${g.teamScore === g.oppScore ? 'Tied' : 'Trailing'} (+2 Conf App)</span>`;
+            footerLeft = `<span class="text-slate-300 font-semibold">${g.teamScore === g.oppScore ? 'Tied' : 'Trailing'} (+2 App)</span>`;
           } else {
             footerLeft = `<span class="text-slate-400">${g.teamScore === g.oppScore ? 'Tied live' : 'Trailing'}</span>`;
           }
         } else {
           const lineTxt = g.closeSpr || g.currentSpr || g.openSpr || 'Line TBD';
           if (isExhibitionBowl) {
-            footerLeft = `<span class="text-slate-400">${lineTxt !== 'Line TBD' ? `Line: ${escapeHtml_(g.team)} ${escapeHtml_(lineTxt)} · ` : ''}Exhibition (0 pts)</span>`;
+            footerLeft = `<span class="text-slate-400">${lineTxt !== 'Line TBD' ? `${escapeHtml_(g.team)} ${escapeHtml_(lineTxt)} · ` : 'Exhibition · '}0 pts</span>`;
           } else {
-            const dogName = g.isUnderdog ? g.team : (g.oppIsUnderdog ? g.opponent : null);
-            const dogLabel = dogName ? ` <span class="text-amber-400 font-bold">· ★ ${escapeHtml_(dogName)} +1 Dog</span>` : '';
-            const cfpLabel = cfpWinPts ? ` <span class="text-emerald-400/90 font-semibold">· +${cfpWinPts} Win</span>` : '';
-            footerLeft = `<span><span class="text-slate-400 uppercase text-[10px]">Line:</span> <span class="text-slate-200 font-semibold">${escapeHtml_(g.team)} ${escapeHtml_(lineTxt)}</span>${dogLabel}${cfpLabel}${isConfWeek ? ' <span class="text-emerald-400/90 font-semibold">· +2 App</span>' : ''}</span>`;
+            const hasDog = !!(g.isUnderdog || g.oppIsUnderdog);
+            const dogLabel = hasDog ? ' <span class="text-amber-400 font-bold">· ★ +1 Dog</span>' : '';
+            const baseLine = lineTxt !== 'Line TBD'
+              ? `<span class="text-slate-200 font-semibold">${escapeHtml_(g.team)} ${escapeHtml_(lineTxt)}</span>`
+              : `<span class="text-slate-400">Line TBD</span>`;
+            footerLeft = `<span>${baseLine}${dogLabel}${isConfWeek ? ' <span class="text-emerald-400/90 font-semibold">· +2 App</span>' : ''}</span>`;
           }
         }
 
@@ -2472,7 +2466,7 @@
           <div class="space-y-3">
             <div class="flex items-center justify-between">
               <div class="flex items-center space-x-2.5 min-w-0 pr-2">
-                ${g.teamLogo ? `<img src="${g.teamLogo}" alt="" class="w-7 h-7 object-contain shrink-0">` : ''}
+                ${g.teamLogo ? `<img src="${escapeHtml_(g.teamLogo)}" alt="" class="w-7 h-7 object-contain shrink-0">` : ''}
                 <div class="min-w-0">
                   <div class="flex items-center space-x-1.5 flex-wrap">
                     ${g.teamRank ? `<span class="text-xs font-black text-amber-400">${escapeHtml_(g.teamRank)}</span>` : ''}
@@ -2517,8 +2511,8 @@
             </div>
           ` : ''}
 
-          <div class="mt-3.5 pt-2.5 border-t ${isH2H ? 'border-fuchsia-900/40 bg-fuchsia-950/20' : 'border-slate-800/60 bg-slate-950/50'} flex items-center justify-between text-xs font-mono text-slate-300 -mx-4 -mb-4 px-4 py-2.5 rounded-b-3xl">
-            <div class="truncate pr-2">${footerLeft}</div>
+          <div class="mt-3.5 pt-2.5 border-t ${isH2H ? 'border-fuchsia-900/40 bg-fuchsia-950/20' : 'border-slate-800/60 bg-slate-950/50'} flex items-center justify-between gap-2 text-[11px] font-mono text-slate-300 -mx-4 -mb-4 px-4 py-2.5 rounded-b-3xl">
+            <div class="min-w-0 leading-snug">${footerLeft}</div>
             <div class="text-[11px] text-indigo-400 font-sans font-bold shrink-0">${footerAction}</div>
           </div>
         </div>
