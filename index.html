@@ -387,10 +387,10 @@
   </nav>
 
   <script>
-    const CACHE_KEY = 'ncaa_hub_data_v7';
-    const API_URL = 'https://script.google.com/macros/s/AKfycbyZKyCrHfH-WnA35mUers9oVM6i152Dyhiga3toWBioXEspxbQG68w1-NiDmT3gWDk4Kg/exec';
+    const CACHE_KEY = 'ncaa_hub_data_v8';
     const SUPABASE_URL = 'https://pwvububrckapongxfint.supabase.co';
     const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_ML4l6UWISXYl89Xo2XLHBQ_2GZ4ymFh';
+    const FUNCTIONS_URL = SUPABASE_URL + '/functions/v1';
     const VAPID_PUBLIC_KEY = 'BDZZyhBeOl4wEfR2kuRWVltTS4Drnl6JQvj4mLRs_S_gy0qESvcZv1cfWhzFyCE8UM0w21Zxdt_KgABEQMdqBSE';
 
     function safeStorageGet_(key) {
@@ -403,28 +403,6 @@
 
     function safeStorageRemove_(key) {
       try { localStorage.removeItem(key); } catch (e) {}
-    }
-
-    function callBackend(fnName, arg, onSuccess, onFailure, options) {
-      if (typeof google !== 'undefined' && google.script && google.script.run) {
-        const runner = google.script.run.withSuccessHandler(onSuccess).withFailureHandler(onFailure);
-        if (arg !== undefined) runner[fnName](arg);
-        else runner[fnName]();
-        return;
-      }
-      const opts = options || {};
-      const weekParam = arg !== undefined ? '&week=' + encodeURIComponent(String(arg)) : '';
-      const weekOnlyParam = opts.weekOnly ? '&weekOnly=1' : '';
-      const url = API_URL + '?api=1' + weekParam + weekOnlyParam + '&_t=' + Date.now();
-      const fetchOpts = { redirect: 'follow' };
-      if (opts.signal) fetchOpts.signal = opts.signal;
-      fetch(url, fetchOpts)
-        .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
-        .then(onSuccess)
-        .catch(err => {
-          if (err && err.name === 'AbortError') return;
-          if (typeof onFailure === 'function') onFailure(err);
-        });
     }
 
     function fmtSupabaseLine_(v) {
@@ -452,7 +430,6 @@
       const opts = {
         headers: {
           apikey: SUPABASE_PUBLISHABLE_KEY,
-          Authorization: 'Bearer ' + SUPABASE_PUBLISHABLE_KEY,
           Accept: 'application/json'
         }
       };
@@ -515,6 +492,7 @@
         const teamStat = {
           name: t.team_name,
           normKey: t.norm_key,
+          espnTeamId: t.espn_team_id ? String(t.espn_team_id) : null,
           regWins: Number(t.reg_wins) || 0,
           regLosses: Number(t.reg_losses) || 0,
           upsets: Number(t.upset_wins) || 0,
@@ -1250,26 +1228,81 @@
       updateNavBadges_();
     }
 
-    function fallbackBootstrapAppsScript_() {
-      callBackend(
-        'getInitialSeasonData',
-        undefined,
-        data => {
-          appState.isFetching = false;
-          if (data && data.success) {
-            safeStorageSet_(CACHE_KEY, JSON.stringify(data));
-            applyData(data, true);
-          } else if (!Object.keys(appState.allWeeks).length) {
-            document.getElementById('cardsList').innerHTML = `<div class="p-6 text-center text-rose-400 bg-rose-950/30 border border-rose-800/50 rounded-2xl font-medium">Error: ${escapeHtml_((data && data.error) || 'Server error')}</div>`;
-          }
-        },
-        () => {
-          appState.isFetching = false;
-          if (!Object.keys(appState.allWeeks).length) {
-            document.getElementById('cardsList').innerHTML = `<div class="p-6 text-center text-rose-400 bg-rose-950/30 border border-rose-800/50 rounded-2xl font-medium">Connection Paused</div>`;
-          }
+    function overlayEspnEventsOntoWeek_(weekKey, events) {
+      if (!Array.isArray(events) || !events.length) return false;
+      const games = appState.allWeeks[weekKey];
+      if (!Array.isArray(games) || !games.length) return false;
+
+      const espnIdByNorm = {};
+      (appState.standings || []).forEach(m => {
+        (m.teams || []).forEach(t => {
+          if (t.normKey && t.espnTeamId) espnIdByNorm[t.normKey] = String(t.espnTeamId);
+        });
+      });
+      const teamNameToNorm = {};
+      (appState.standings || []).forEach(m => {
+        (m.teams || []).forEach(t => { teamNameToNorm[t.name] = t.normKey; });
+      });
+
+      let updated = false;
+      games.forEach(g => {
+        const norm = teamNameToNorm[g.team] || '';
+        const targetId = espnIdByNorm[norm];
+        let matchedEv = null;
+        if (g.eventId) {
+          matchedEv = events.find(ev => String(ev.id) === String(g.eventId)) || null;
         }
-      );
+        if (!matchedEv && targetId) {
+          matchedEv = events.find(ev => {
+            const comp = ev.competitions && ev.competitions[0];
+            return comp && (comp.competitors || []).some(c => c.team && String(c.team.id) === targetId);
+          }) || null;
+        }
+        if (!matchedEv) return;
+
+        const comp = matchedEv.competitions && matchedEv.competitions[0];
+        if (!comp) return;
+        const home = (comp.competitors || []).find(c => c.homeAway === 'home');
+        const away = (comp.competitors || []).find(c => c.homeAway === 'away');
+        if (!home || !away) return;
+
+        const isHome = targetId ? String(home.team && home.team.id) === targetId : !!g.isHome;
+        const myComp = isHome ? home : away;
+        const theirComp = isHome ? away : home;
+        const st = comp.status && comp.status.type;
+        const rawState = (st && st.state) || 'pre';
+        const gameState = (rawState === 'in' || rawState === 'post') ? rawState : 'pre';
+        const sit = comp.situation;
+
+        g.eventId = matchedEv.id ? String(matchedEv.id) : g.eventId;
+        g.gameState = gameState;
+        g.teamScore = parseInt(myComp.score, 10) || 0;
+        g.oppScore = parseInt(theirComp.score, 10) || 0;
+        g.statusDetail = (st && (st.shortDetail || st.description)) || g.statusDetail;
+        g.gameClock = (gameState === 'in' && comp.status) ? `${comp.status.displayClock} ${comp.status.period}Q` : '';
+        if (Array.isArray(myComp.linescores) && myComp.linescores.length) g.teamLinescores = myComp.linescores.map(l => l.value);
+        if (Array.isArray(theirComp.linescores) && theirComp.linescores.length) g.oppLinescores = theirComp.linescores.map(l => l.value);
+        g.downDistance = sit ? (sit.downDistanceText || '') : '';
+        g.ballSpot = sit ? (sit.possessionText || '') : '';
+        g.hasPossession = sit ? String(sit.possession) === String(myComp.id) : false;
+        g.oppHasPossession = sit ? String(sit.possession) === String(theirComp.id) : false;
+        g.isRedZone = sit ? !!sit.isRedZone : false;
+        g.lastPlay = (sit && sit.lastPlay && sit.lastPlay.text) || '';
+        updated = true;
+      });
+      return updated;
+    }
+
+    async function fetchEspnLiveOverlay_(targetWeek, signal) {
+      const yr = appState.seasonYear || 2026;
+      const isPost = String(targetWeek).toLowerCase() === 'post';
+      const wkNum = isPost ? null : (Number(targetWeek) === 0 ? 1 : Number(targetWeek));
+      const wkParam = isPost ? '' : `&week=${encodeURIComponent(String(wkNum))}`;
+      const url = `https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard?year=${yr}&groups=80&seasontype=${isPost ? 3 : 2}${wkParam}&limit=300&_t=${Date.now()}`;
+      const res = await fetch(url, { signal });
+      if (!res.ok) throw new Error('ESPN HTTP ' + res.status);
+      const json = await res.json();
+      return overlayEspnEventsOntoWeek_(targetWeek, json.events || []);
     }
 
     function bootstrapData() {
@@ -1283,19 +1316,22 @@
 
       fetchSeasonFromSupabase_()
         .then(data => {
+          appState.isFetching = false;
           if (data && data.success && Array.isArray(data.standings) && data.standings.length > 0) {
-            appState.isFetching = false;
             safeStorageSet_(CACHE_KEY, JSON.stringify(data));
             applyData(data, true);
             if (appState.currentWeek !== null) {
-              lazyLoadWeekData(appState.currentWeek);
+              lazyLoadWeekData(appState.currentWeek, false);
             }
-          } else {
-            fallbackBootstrapAppsScript_();
+          } else if (!Object.keys(appState.allWeeks).length) {
+            document.getElementById('cardsList').innerHTML = `<div class="p-6 text-center text-rose-400 bg-rose-950/30 border border-rose-800/50 rounded-2xl font-medium">No season data found in Supabase.</div>`;
           }
         })
-        .catch(() => {
-          fallbackBootstrapAppsScript_();
+        .catch(err => {
+          appState.isFetching = false;
+          if (!Object.keys(appState.allWeeks).length) {
+            document.getElementById('cardsList').innerHTML = `<div class="p-6 text-center text-rose-400 bg-rose-950/30 border border-rose-800/50 rounded-2xl font-medium">Connection Paused: ${escapeHtml_((err && err.message) || 'Check network')}</div>`;
+          }
         });
     }
 
@@ -1311,73 +1347,46 @@
       if (manual) btn.innerHTML = '<span class="w-4 h-4 border-2 border-indigo-400 border-t-transparent rounded-full animate-spin inline-block"></span>';
       document.getElementById('syncDot').className = "w-2 h-2 rounded-full bg-indigo-400 animate-pulse shrink-0";
 
-      callBackend(
-        'getLazyLiveWeekUpdate',
-        targetWeek,
-        data => {
-          if (data && data.success) {
-            const returnedWeek = data.week !== undefined ? data.week : data.currentWeek;
-            if (data.games) appState.allWeeks[returnedWeek] = data.games;
-            else if (data.allWeeks && data.allWeeks[returnedWeek]) appState.allWeeks[returnedWeek] = data.allWeeks[returnedWeek];
-
-            const cached = safeStorageGet_(CACHE_KEY);
-            if (cached) {
-              try {
-                const parsed = JSON.parse(cached);
-                if (!parsed.allWeeks) parsed.allWeeks = {};
-                if (data.games) parsed.allWeeks[returnedWeek] = data.games;
-                else if (data.allWeeks && data.allWeeks[returnedWeek]) parsed.allWeeks[returnedWeek] = data.allWeeks[returnedWeek];
-                if (data.standings && data.standings.length > 0) parsed.standings = data.standings;
-                if (Array.isArray(data.fieldTeams)) parsed.fieldTeams = data.fieldTeams;
-                if (Array.isArray(data.upsetLog)) parsed.upsetLog = data.upsetLog;
-                if (Array.isArray(data.weeklyBriefs)) parsed.weeklyBriefs = data.weeklyBriefs;
-                if (data.serverTime) parsed.serverTime = data.serverTime;
-                safeStorageSet_(CACHE_KEY, JSON.stringify(parsed));
-              } catch (e) {}
-            }
-          }
-
+      const run = async () => {
+        let supaOk = false;
+        if (manual) {
+          const supaData = await fetchSeasonFromSupabase_(controller ? controller.signal : undefined);
           if (reqId !== appState.weekRequestSeq) return;
-          appState.weekAbortController = null;
-          if (manual) btn.innerHTML = REFRESH_ICON_SVG;
+          if (supaData && supaData.success && Array.isArray(supaData.standings) && supaData.standings.length > 0) {
+            safeStorageSet_(CACHE_KEY, JSON.stringify(supaData));
+            applyData(supaData, true);
+            supaOk = true;
+          }
+        }
+        let espnUpdated = false;
+        try {
+          espnUpdated = await fetchEspnLiveOverlay_(targetWeek, controller ? controller.signal : undefined);
+        } catch (_) {
+          // Non-fatal: keep Supabase snapshot if ESPN scoreboard is temporarily unavailable
+        }
+        if (reqId !== appState.weekRequestSeq) return;
+        appState.weekAbortController = null;
+        if (manual) btn.innerHTML = REFRESH_ICON_SVG;
 
-          if (data && data.success) {
-            applyData(data, true);
-          } else {
-            updateHeaderCounts();
-          }
-          if (typeof onDone === 'function') onDone(!!(data && data.success));
-        },
-        () => {
-          if (reqId !== appState.weekRequestSeq) return;
-          appState.weekAbortController = null;
-          if (manual) {
-            fetchSeasonFromSupabase_()
-              .then(supaData => {
-                if (reqId !== appState.weekRequestSeq) return;
-                btn.innerHTML = REFRESH_ICON_SVG;
-                if (supaData && supaData.success && Array.isArray(supaData.standings) && supaData.standings.length > 0) {
-                  safeStorageSet_(CACHE_KEY, JSON.stringify(supaData));
-                  applyData(supaData, true);
-                  if (typeof onDone === 'function') onDone(true);
-                } else {
-                  updateHeaderCounts();
-                  if (typeof onDone === 'function') onDone(false);
-                }
-              })
-              .catch(() => {
-                if (reqId !== appState.weekRequestSeq) return;
-                btn.innerHTML = REFRESH_ICON_SVG;
-                updateHeaderCounts();
-                if (typeof onDone === 'function') onDone(false);
-              });
-            return;
-          }
+        if (espnUpdated) {
+          appState.games = appState.allWeeks[appState.currentWeek] || [];
+          updateSyncTimestamp(Date.now());
           updateHeaderCounts();
-          if (typeof onDone === 'function') onDone(false);
-        },
-        { weekOnly: true, signal: controller ? controller.signal : undefined }
-      );
+          renderCards();
+        } else {
+          updateHeaderCounts();
+        }
+        if (typeof onDone === 'function') onDone(supaOk || espnUpdated || !manual);
+      };
+
+      run().catch(err => {
+        if (err && err.name === 'AbortError') return;
+        if (reqId !== appState.weekRequestSeq) return;
+        appState.weekAbortController = null;
+        if (manual) btn.innerHTML = REFRESH_ICON_SVG;
+        updateHeaderCounts();
+        if (typeof onDone === 'function') onDone(false);
+      });
     }
 
     function renderPointsRaceChart_() {
@@ -3488,12 +3497,6 @@
       const settingsKnob = document.getElementById('settingsPushKnob');
       if (!card || !statusText || !btn) return;
 
-      if (typeof google !== 'undefined' && google.script && google.script.run) {
-        card.classList.add('hidden');
-        if (settingsRow) settingsRow.classList.add('hidden');
-        return;
-      }
-
       const supported = ('serviceWorker' in navigator) && ('PushManager' in window) && ('Notification' in window);
       const isIos = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
       const iosNeedsPwa = isIos && !isStandalonePwa_();
@@ -3570,7 +3573,6 @@
     }
 
     async function initPushNotifications_() {
-      if (typeof google !== 'undefined' && google.script && google.script.run) return;
       if (!('serviceWorker' in navigator)) { updatePushUi_(); return; }
       try {
         swRegistration = await navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
@@ -3606,9 +3608,12 @@
           const endpoint = currentPushSubscription.endpoint;
           await currentPushSubscription.unsubscribe();
           currentPushSubscription = null;
-          await fetch(API_URL, {
+          await fetch(FUNCTIONS_URL + '/push-subscribe', {
             method: 'POST',
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            headers: {
+              'Content-Type': 'application/json',
+              apikey: SUPABASE_PUBLISHABLE_KEY
+            },
             body: JSON.stringify({ action: 'unsubscribePush', endpoint })
           });
         } else {
@@ -3621,9 +3626,12 @@
             userVisibleOnly: true,
             applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
           });
-          const res = await fetch(API_URL, {
+          const res = await fetch(FUNCTIONS_URL + '/push-subscribe', {
             method: 'POST',
-            headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+            headers: {
+              'Content-Type': 'application/json',
+              apikey: SUPABASE_PUBLISHABLE_KEY
+            },
             body: JSON.stringify({
               action: 'subscribePush',
               subscription: sub.toJSON(),

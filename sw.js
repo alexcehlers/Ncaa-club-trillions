@@ -1,7 +1,6 @@
-const API_URL = 'https://script.google.com/macros/s/AKfycbyZKyCrHfH-WnA35mUers9oVM6i152Dyhiga3toWBioXEspxbQG68w1-NiDmT3gWDk4Kg/exec';
 const SUPABASE_URL = 'https://pwvububrckapongxfint.supabase.co';
 const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_ML4l6UWISXYl89Xo2XLHBQ_2GZ4ymFh';
-const SHELL_CACHE = 'ncaa-hub-shell-v2';
+const SHELL_CACHE = 'ncaa-hub-shell-v3';
 
 function formatBriefTitle_(wkStr) {
   const s = String(wkStr || '').trim();
@@ -53,21 +52,18 @@ self.addEventListener('push', (event) => {
   const fetchBriefNotification = async () => {
     let title = '🏈 NCAA Weekly Analyst Brief';
     let body = 'Your weekly College GameDay breakdown is ready!';
-    let loaded = false;
 
-    // Fast path: Supabase REST avoids iOS push 4.5s Apps Script cold-start timeouts
-    const supaCtrl = new AbortController();
-    const supaTimer = setTimeout(() => supaCtrl.abort(), 2500);
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 4000);
     try {
       const res = await fetch(
         `${SUPABASE_URL}/rest/v1/weekly_briefs?order=sort_order.desc&limit=1&select=brief_key,headline,generated_at_label`,
         {
           headers: {
             apikey: SUPABASE_PUBLISHABLE_KEY,
-            Authorization: 'Bearer ' + SUPABASE_PUBLISHABLE_KEY,
             Accept: 'application/json'
           },
-          signal: supaCtrl.signal
+          signal: ctrl.signal
         }
       );
       if (res.ok) {
@@ -75,35 +71,12 @@ self.addEventListener('push', (event) => {
         if (Array.isArray(rows) && rows[0] && rows[0].brief_key) {
           title = '🏈 ' + formatBriefTitle_(rows[0].brief_key);
           body = rows[0].headline || body;
-          loaded = true;
         }
       }
     } catch (_) {
-      // Fall through to Apps Script endpoint
+      // Fallback title/body already set so iOS always receives a notification
     } finally {
-      clearTimeout(supaTimer);
-    }
-
-    if (!loaded) {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 4500);
-      try {
-        const res = await fetch(API_URL + '?api=1&briefOnly=1&_t=' + Date.now(), {
-          redirect: 'follow',
-          signal: controller.signal
-        });
-        if (res.ok) {
-          const json = await res.json();
-          if (json && json.latestBrief) {
-            title = json.latestBrief.title || title;
-            body = json.latestBrief.body || body;
-          }
-        }
-      } catch (_) {
-        // Fallback title/body already set so iOS always receives a notification
-      } finally {
-        clearTimeout(timer);
-      }
+      clearTimeout(timer);
     }
 
     return self.registration.showNotification(title, {
