@@ -1,18 +1,33 @@
 const API_URL = 'https://script.google.com/macros/s/AKfycbyZKyCrHfH-WnA35mUers9oVM6i152Dyhiga3toWBioXEspxbQG68w1-NiDmT3gWDk4Kg/exec';
+const SHELL_CACHE = 'ncaa-hub-shell-v1';
 
 self.addEventListener('install', () => {
   self.skipWaiting();
 });
 
 self.addEventListener('activate', (event) => {
-  event.waitUntil(self.clients.claim());
+  event.waitUntil((async () => {
+    const keys = await caches.keys();
+    await Promise.all(keys.filter(k => k !== SHELL_CACHE).map(k => caches.delete(k)));
+    await self.clients.claim();
+  })());
 });
 
 self.addEventListener('fetch', (event) => {
   if (event.request.mode === 'navigate') {
-    event.respondWith(
-      fetch(event.request, { cache: 'no-store' }).catch(() => fetch(event.request))
-    );
+    event.respondWith((async () => {
+      try {
+        const res = await fetch(event.request, { cache: 'no-store' });
+        if (res && res.ok) {
+          const cache = await caches.open(SHELL_CACHE);
+          cache.put('./', res.clone()).catch(() => {});
+        }
+        return res;
+      } catch (_) {
+        const cache = await caches.open(SHELL_CACHE);
+        return (await cache.match('./')) || (await cache.match(event.request)) || Response.error();
+      }
+    })());
   }
 });
 
