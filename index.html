@@ -389,6 +389,8 @@
   <script>
     const CACHE_KEY = 'ncaa_hub_data_v7';
     const API_URL = 'https://script.google.com/macros/s/AKfycbyZKyCrHfH-WnA35mUers9oVM6i152Dyhiga3toWBioXEspxbQG68w1-NiDmT3gWDk4Kg/exec';
+    const SUPABASE_URL = 'https://pwvububrckapongxfint.supabase.co';
+    const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_ML4l6UWISXYl89Xo2XLHBQ_2GZ4ymFh';
     const VAPID_PUBLIC_KEY = 'BDZZyhBeOl4wEfR2kuRWVltTS4Drnl6JQvj4mLRs_S_gy0qESvcZv1cfWhzFyCE8UM0w21Zxdt_KgABEQMdqBSE';
 
     function safeStorageGet_(key) {
@@ -423,6 +425,224 @@
           if (err && err.name === 'AbortError') return;
           if (typeof onFailure === 'function') onFailure(err);
         });
+    }
+
+    function fmtSupabaseLine_(v) {
+      if (v === null || v === undefined || v === '') return '';
+      const num = parseFloat(v);
+      return isNaN(num) ? String(v) : (num > 0 ? ('+' + num) : String(num));
+    }
+
+    function inferCurrentWeek_(allWeeks) {
+      if (allWeeks && Array.isArray(allWeeks.post) && allWeeks.post.length > 0) return 'post';
+      const numericKeys = Object.keys(allWeeks || {})
+        .filter(k => k !== 'post' && !isNaN(parseInt(k, 10)))
+        .map(k => parseInt(k, 10))
+        .sort((a, b) => a - b);
+      for (const w of numericKeys) {
+        if ((allWeeks[w] || []).some(g => g.gameState === 'in')) return w;
+      }
+      for (const w of numericKeys) {
+        if ((allWeeks[w] || []).some(g => g.gameState === 'pre')) return w;
+      }
+      return numericKeys.length ? numericKeys[numericKeys.length - 1] : 1;
+    }
+
+    async function supabaseRestGet_(path, signal) {
+      const opts = {
+        headers: {
+          apikey: SUPABASE_PUBLISHABLE_KEY,
+          Authorization: 'Bearer ' + SUPABASE_PUBLISHABLE_KEY,
+          Accept: 'application/json'
+        }
+      };
+      if (signal) opts.signal = signal;
+      const res = await fetch(SUPABASE_URL + '/rest/v1/' + path, opts);
+      if (!res.ok) throw new Error('Supabase HTTP ' + res.status);
+      return res.json();
+    }
+
+    async function fetchSeasonFromSupabase_(signal) {
+      const activeSeasons = await supabaseRestGet_(
+        'seasons?is_active=eq.true&select=year,name,scoring_rules&limit=1',
+        signal
+      );
+      const yr = (Array.isArray(activeSeasons) && activeSeasons[0] && activeSeasons[0].year)
+        ? Number(activeSeasons[0].year)
+        : 2026;
+
+      const [teamRows, gameRows, rankingRows, briefRows, upsetRows] = await Promise.all([
+        supabaseRestGet_(`team_standings?season_year=eq.${yr}&select=*&limit=100`, signal),
+        supabaseRestGet_(`games?season_year=eq.${yr}&select=*&limit=1000`, signal),
+        supabaseRestGet_(`season_rankings?season_year=eq.${yr}&is_drafted=eq.false&order=rank.asc&select=team_name,rank,wins,losses&limit=100`, signal),
+        supabaseRestGet_(`weekly_briefs?season_year=eq.${yr}&order=sort_order.desc&select=brief_key,headline,report,generated_at,generated_at_label&limit=100`, signal),
+        supabaseRestGet_(`odds_ledger?season_year=eq.${yr}&upset_awarded=eq.true&select=week_key,match_key,drafted_team_id,opponent_name,open_spread,open_ml,close_spread,close_ml&limit=200`, signal)
+      ]);
+
+      const mgrMap = {};
+      const mgrCodeById = {};
+      const teamById = {};
+
+      (teamRows || []).forEach(t => {
+        const code = String(t.manager_code || '').toUpperCase();
+        mgrCodeById[t.manager_id] = code;
+        teamById[t.drafted_team_id] = {
+          name: t.team_name,
+          normKey: t.norm_key,
+          manager: code
+        };
+        if (!mgrMap[code]) {
+          mgrMap[code] = {
+            name: code,
+            regWins: 0,
+            regLosses: 0,
+            upsets: 0,
+            postPoints: 0,
+            totalPoints: 0,
+            liveBoosts: false,
+            teams: []
+          };
+        }
+        const postBadges = [];
+        if (t.conf_app) postBadges.push('Conf App');
+        if (t.conf_win) postBadges.push('Conf Win');
+        if (t.cfp_app) postBadges.push('CFP App');
+        if (t.cfp_r1_or_bye) postBadges.push('CFP 1st/Bye');
+        if (t.cfp_qf_win) postBadges.push('CFP QF');
+        if (t.cfp_semi_win) postBadges.push('CFP Semi');
+        if (t.cfp_natty_win) postBadges.push('Natty');
+
+        const teamStat = {
+          name: t.team_name,
+          normKey: t.norm_key,
+          regWins: Number(t.reg_wins) || 0,
+          regLosses: Number(t.reg_losses) || 0,
+          upsets: Number(t.upset_wins) || 0,
+          postPoints: Number(t.post_points) || 0,
+          postBadges,
+          form: Array.isArray(t.recent_form) ? t.recent_form : [],
+          rank: t.ap_cfp_rank ? Number(t.ap_cfp_rank) : null,
+          inProgressPts: Number(t.in_progress_pts) || 0,
+          inProgressOutcome: '',
+          totalPoints: Number(t.total_points) || 0,
+          liveBoost: !!t.live_boost
+        };
+
+        const m = mgrMap[code];
+        m.regWins += teamStat.regWins;
+        m.regLosses += teamStat.regLosses;
+        m.upsets += teamStat.upsets;
+        m.postPoints += teamStat.postPoints;
+        m.totalPoints += teamStat.totalPoints;
+        if (teamStat.liveBoost) m.liveBoosts = true;
+        m.teams.push(teamStat);
+      });
+
+      const standings = Object.values(mgrMap).map(m => {
+        m.teams.sort((a, b) => b.totalPoints - a.totalPoints || b.regWins - a.regWins);
+        return m;
+      });
+
+      const allWeeks = {};
+      const gameByKey = {};
+      (gameRows || []).forEach(g => {
+        const dt = teamById[g.drafted_team_id];
+        if (!dt) return;
+        const wkRaw = String(g.week_key || '').toLowerCase();
+        const wkKey = wkRaw === 'post' ? 'post' : parseInt(wkRaw, 10);
+        if (!allWeeks[wkKey]) allWeeks[wkKey] = [];
+        gameByKey[`${wkRaw}|${g.drafted_team_id}|${g.match_key}`] = g;
+
+        const meta = (g.meta && typeof g.meta === 'object') ? g.meta : {};
+        const openSpr = fmtSupabaseLine_(g.open_spread);
+        const openML = fmtSupabaseLine_(g.open_ml);
+        const closeSpr = fmtSupabaseLine_(g.close_spread);
+        const closeML = fmtSupabaseLine_(g.close_ml);
+        const obj = {
+          team: dt.name,
+          manager: dt.manager,
+          opponent: g.opponent_name,
+          isHome: !!g.is_home,
+          gameState: g.game_state || 'pre',
+          teamScore: Number(g.team_score) || 0,
+          oppScore: Number(g.opp_score) || 0,
+          isUnderdog: !!g.is_underdog,
+          oppIsUnderdog: !!g.opp_is_underdog,
+          startTime: g.kickoff_at ? (Date.parse(g.kickoff_at) || 0) : 0
+        };
+        if (g.espn_event_id) obj.eventId = String(g.espn_event_id);
+        if (g.opponent_manager_id && mgrCodeById[g.opponent_manager_id]) obj.oppManager = mgrCodeById[g.opponent_manager_id];
+        if (g.bowl_name) obj.bowlName = g.bowl_name;
+        if (g.game_clock) obj.gameClock = g.game_clock;
+        if (g.status_detail) obj.statusDetail = g.status_detail;
+        if (g.tv_broadcast) obj.tvBroadcast = g.tv_broadcast;
+        if (g.venue_name) obj.venueName = g.venue_name;
+        if (g.venue_city) obj.venueCity = g.venue_city;
+        if (meta.kickoffFormatted) obj.kickoffFormatted = meta.kickoffFormatted;
+        if (meta.teamLogo) obj.teamLogo = meta.teamLogo;
+        if (meta.oppLogo) obj.oppLogo = meta.oppLogo;
+        if (meta.teamRank) obj.teamRank = meta.teamRank;
+        if (meta.oppRank) obj.oppRank = meta.oppRank;
+        if (meta.teamRecord) obj.teamRecord = meta.teamRecord;
+        if (meta.oppRecord) obj.oppRecord = meta.oppRecord;
+        if (Array.isArray(g.team_linescores) && g.team_linescores.length) obj.teamLinescores = g.team_linescores;
+        if (Array.isArray(g.opp_linescores) && g.opp_linescores.length) obj.oppLinescores = g.opp_linescores;
+        if (openSpr) obj.openSpr = openSpr;
+        if (openML) obj.openML = openML;
+        if (closeSpr) {
+          obj.currentSpr = closeSpr;
+          obj.closeSpr = closeSpr;
+        }
+        if (closeML) obj.closeML = closeML;
+
+        allWeeks[wkKey].push(obj);
+      });
+
+      const fieldTeams = (rankingRows || []).map(r => ({
+        name: r.team_name,
+        rank: Number(r.rank) || 0,
+        wins: Number(r.wins) || 0,
+        losses: Number(r.losses) || 0
+      }));
+
+      const upsetSortKey = w => String(w).toLowerCase() === 'post' ? 99 : (parseInt(w, 10) || 0);
+      const upsetLog = (upsetRows || []).map(u => {
+        const dt = teamById[u.drafted_team_id];
+        if (!dt) return null;
+        const wkRaw = String(u.week_key || '').toLowerCase();
+        const g = gameByKey[`${wkRaw}|${u.drafted_team_id}|${u.match_key}`];
+        const entry = {
+          week: wkRaw === 'post' ? 'Post' : (parseInt(wkRaw, 10) || 0),
+          team: dt.name,
+          manager: dt.manager,
+          opponent: u.opponent_name,
+          score: g ? `${Number(g.team_score) || 0}-${Number(g.opp_score) || 0}` : '',
+          spread: fmtSupabaseLine_(u.close_spread !== null && u.close_spread !== undefined ? u.close_spread : u.open_spread),
+          ml: fmtSupabaseLine_(u.close_ml !== null && u.close_ml !== undefined ? u.close_ml : u.open_ml)
+        };
+        if (g && g.bowl_name) entry.bowlName = g.bowl_name;
+        return entry;
+      }).filter(Boolean).sort((a, b) => upsetSortKey(b.week) - upsetSortKey(a.week) || a.team.localeCompare(b.team));
+
+      const weeklyBriefs = (briefRows || []).map(br => ({
+        week: br.brief_key,
+        generatedAt: br.generated_at_label || br.generated_at || '',
+        headline: br.headline || '',
+        report: br.report || {}
+      }));
+
+      return {
+        success: true,
+        source: 'supabase',
+        seasonYear: yr,
+        currentWeek: inferCurrentWeek_(allWeeks),
+        serverTime: Date.now(),
+        standings,
+        fieldTeams,
+        upsetLog,
+        weeklyBriefs,
+        allWeeks
+      };
     }
 
     const WEEK_ORDER = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 'post'];
@@ -1030,15 +1250,7 @@
       updateNavBadges_();
     }
 
-    function bootstrapData() {
-      if (appState.isFetching) return;
-      appState.isFetching = true;
-
-      const cached = safeStorageGet_(CACHE_KEY);
-      if (cached) {
-        try { applyData(JSON.parse(cached), false); } catch (e) {}
-      }
-
+    function fallbackBootstrapAppsScript_() {
       callBackend(
         'getInitialSeasonData',
         undefined,
@@ -1058,6 +1270,33 @@
           }
         }
       );
+    }
+
+    function bootstrapData() {
+      if (appState.isFetching) return;
+      appState.isFetching = true;
+
+      const cached = safeStorageGet_(CACHE_KEY);
+      if (cached) {
+        try { applyData(JSON.parse(cached), false); } catch (e) {}
+      }
+
+      fetchSeasonFromSupabase_()
+        .then(data => {
+          if (data && data.success && Array.isArray(data.standings) && data.standings.length > 0) {
+            appState.isFetching = false;
+            safeStorageSet_(CACHE_KEY, JSON.stringify(data));
+            applyData(data, true);
+            if (appState.currentWeek !== null) {
+              lazyLoadWeekData(appState.currentWeek);
+            }
+          } else {
+            fallbackBootstrapAppsScript_();
+          }
+        })
+        .catch(() => {
+          fallbackBootstrapAppsScript_();
+        });
     }
 
     function lazyLoadWeekData(targetWeek, manual = false, onDone = null) {
@@ -1112,7 +1351,28 @@
         () => {
           if (reqId !== appState.weekRequestSeq) return;
           appState.weekAbortController = null;
-          if (manual) btn.innerHTML = REFRESH_ICON_SVG;
+          if (manual) {
+            fetchSeasonFromSupabase_()
+              .then(supaData => {
+                if (reqId !== appState.weekRequestSeq) return;
+                btn.innerHTML = REFRESH_ICON_SVG;
+                if (supaData && supaData.success && Array.isArray(supaData.standings) && supaData.standings.length > 0) {
+                  safeStorageSet_(CACHE_KEY, JSON.stringify(supaData));
+                  applyData(supaData, true);
+                  if (typeof onDone === 'function') onDone(true);
+                } else {
+                  updateHeaderCounts();
+                  if (typeof onDone === 'function') onDone(false);
+                }
+              })
+              .catch(() => {
+                if (reqId !== appState.weekRequestSeq) return;
+                btn.innerHTML = REFRESH_ICON_SVG;
+                updateHeaderCounts();
+                if (typeof onDone === 'function') onDone(false);
+              });
+            return;
+          }
           updateHeaderCounts();
           if (typeof onDone === 'function') onDone(false);
         },

@@ -1,5 +1,23 @@
 const API_URL = 'https://script.google.com/macros/s/AKfycbyZKyCrHfH-WnA35mUers9oVM6i152Dyhiga3toWBioXEspxbQG68w1-NiDmT3gWDk4Kg/exec';
-const SHELL_CACHE = 'ncaa-hub-shell-v1';
+const SUPABASE_URL = 'https://pwvububrckapongxfint.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_ML4l6UWISXYl89Xo2XLHBQ_2GZ4ymFh';
+const SHELL_CACHE = 'ncaa-hub-shell-v2';
+
+function formatBriefTitle_(wkStr) {
+  const s = String(wkStr || '').trim();
+  const isRecap = s.toLowerCase().endsWith('-recap');
+  const base = isRecap ? s.slice(0, -6) : s;
+  const lower = base.toLowerCase();
+  const cfpMap = {
+    'cfp-r1': 'CFP 1st Round',
+    'cfp-qf': 'CFP Quarterfinals',
+    'cfp-semi': 'CFP Semifinals',
+    'cfp-natty': 'CFP Championship',
+    'post': 'Postseason'
+  };
+  const label = cfpMap[lower] || ('Week ' + base);
+  return label + (isRecap ? ' Recap' : ' Preview');
+}
 
 self.addEventListener('install', () => {
   self.skipWaiting();
@@ -35,25 +53,57 @@ self.addEventListener('push', (event) => {
   const fetchBriefNotification = async () => {
     let title = '🏈 NCAA Weekly Analyst Brief';
     let body = 'Your weekly College GameDay breakdown is ready!';
+    let loaded = false;
 
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 4500);
+    // Fast path: Supabase REST avoids iOS push 4.5s Apps Script cold-start timeouts
+    const supaCtrl = new AbortController();
+    const supaTimer = setTimeout(() => supaCtrl.abort(), 2500);
     try {
-      const res = await fetch(API_URL + '?api=1&briefOnly=1&_t=' + Date.now(), {
-        redirect: 'follow',
-        signal: controller.signal
-      });
+      const res = await fetch(
+        `${SUPABASE_URL}/rest/v1/weekly_briefs?order=sort_order.desc&limit=1&select=brief_key,headline,generated_at_label`,
+        {
+          headers: {
+            apikey: SUPABASE_PUBLISHABLE_KEY,
+            Authorization: 'Bearer ' + SUPABASE_PUBLISHABLE_KEY,
+            Accept: 'application/json'
+          },
+          signal: supaCtrl.signal
+        }
+      );
       if (res.ok) {
-        const json = await res.json();
-        if (json && json.latestBrief) {
-          title = json.latestBrief.title || title;
-          body = json.latestBrief.body || body;
+        const rows = await res.json();
+        if (Array.isArray(rows) && rows[0] && rows[0].brief_key) {
+          title = '🏈 ' + formatBriefTitle_(rows[0].brief_key);
+          body = rows[0].headline || body;
+          loaded = true;
         }
       }
     } catch (_) {
-      // Fallback title/body already set so iOS always receives a notification
+      // Fall through to Apps Script endpoint
     } finally {
-      clearTimeout(timer);
+      clearTimeout(supaTimer);
+    }
+
+    if (!loaded) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 4500);
+      try {
+        const res = await fetch(API_URL + '?api=1&briefOnly=1&_t=' + Date.now(), {
+          redirect: 'follow',
+          signal: controller.signal
+        });
+        if (res.ok) {
+          const json = await res.json();
+          if (json && json.latestBrief) {
+            title = json.latestBrief.title || title;
+            body = json.latestBrief.body || body;
+          }
+        }
+      } catch (_) {
+        // Fallback title/body already set so iOS always receives a notification
+      } finally {
+        clearTimeout(timer);
+      }
     }
 
     return self.registration.showNotification(title, {
