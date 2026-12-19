@@ -2084,10 +2084,19 @@
       }).join('');
     }
 
+    const CFP_BRIEF_META = {
+      'cfp-r1': { option: 'CFP 1st Round', title: 'CFP FIRST ROUND' },
+      'cfp-qf': { option: 'CFP Quarterfinals', title: 'CFP QUARTERFINALS' },
+      'cfp-semi': { option: 'CFP Semifinals', title: 'CFP SEMIFINALS' },
+      'cfp-natty': { option: 'CFP Championship', title: 'NATIONAL CHAMPIONSHIP' }
+    };
+
     function formatBriefOptionLabel_(wkStr) {
       const s = String(wkStr || '').trim();
-      const isRecap = s.endsWith('-recap');
+      const isRecap = s.toLowerCase().endsWith('-recap');
       const base = isRecap ? s.slice(0, -6) : s;
+      const cfpMeta = CFP_BRIEF_META[base.toLowerCase()];
+      if (cfpMeta) return isRecap ? `${cfpMeta.option} • Recap` : `${cfpMeta.option} • Preview`;
       if (base === 'post') return isRecap ? 'Postseason • Sunday Recap' : 'Postseason • Preview';
       if (base === '14') return isRecap ? 'Wk 14 • Conf Recap' : 'Wk 14 • Conf Preview';
       return isRecap ? `Week ${base} • Sunday Recap` : `Week ${base} • Preview`;
@@ -2135,9 +2144,10 @@
 
       const r = current.report || {};
       const wkStr = String(current.week || '');
-      const isRecap = wkStr.endsWith('-recap') || r.edition === 'recap';
-      const baseWk = wkStr.endsWith('-recap') ? wkStr.slice(0, -6) : wkStr;
-      const baseWkTitle = baseWk === 'post' ? 'POSTSEASON' : `WEEK ${baseWk}`;
+      const isRecap = wkStr.toLowerCase().endsWith('-recap') || r.edition === 'recap';
+      const baseWk = wkStr.toLowerCase().endsWith('-recap') ? wkStr.slice(0, -6) : wkStr;
+      const cfpMeta = CFP_BRIEF_META[baseWk.toLowerCase()];
+      const baseWkTitle = cfpMeta ? cfpMeta.title : (baseWk.toLowerCase() === 'post' ? 'POSTSEASON' : `WEEK ${baseWk}`);
       const spotlight = r.spotlight || null;
       const upsets = Array.isArray(r.upsetWatch) ? r.upsetWatch : [];
       const keys = Array.isArray(r.managerKeys) ? r.managerKeys : [];
