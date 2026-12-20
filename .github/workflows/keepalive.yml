@@ -1,0 +1,17 @@
+name: Supabase Keep-Alive
+
+on:
+  schedule:
+    - cron: '0 14 */3 * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Lightweight Supabase PostgREST health check
+        run: |
+          curl -fsS "https://pwvububrckapongxfint.supabase.co/rest/v1/seasons?select=year&limit=1" \
+            -H "apikey: sb_publishable_ML4l6UWISXYl89Xo2XLHBQ_2GZ4ymFh" \
+            -o /dev/null
+          echo "Supabase keep-alive OK"
